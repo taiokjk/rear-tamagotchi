@@ -51,7 +51,7 @@ class TamawebIndexPatchTest {
 
     @Test
     fun `phone scripts are the expected list`() {
-        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS == listOf("no-telemetry.js", "geometry.js", "backup.js", "phone-world.js"))
+        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS == listOf("no-telemetry.js", "geometry.js", "backup.js", "state.js", "phone-world.js"))
     }
 
     @Test

@@ -49,16 +49,25 @@ class RearActivity : Activity() {
     private var darkAfterDim = false
     private var running = true
 
-    /** The latest weather JSON from PetService, for the scene to take (pushed to the page in a later task). */
+    /** The latest weather JSON from PetService; [phoneState] folds it into what the page is shown. */
     @Volatile
     var latestWeatherJson: String? = null
         private set
+
+    private val phoneState by lazy { PhoneStateSource(this, onChange = ::pushState) }
+
+    private fun pushState(state: PhoneState) {
+        web?.push("onState(${state.toJson()})")
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 ACTION_FINISH -> finish()
-                ACTION_WEATHER -> latestWeatherJson = intent.getStringExtra(EXTRA_WEATHER_JSON)
+                ACTION_WEATHER -> {
+                    latestWeatherJson = intent.getStringExtra(EXTRA_WEATHER_JSON)
+                    phoneState.setWeather(latestWeatherJson)
+                }
             }
         }
     }
@@ -146,6 +155,8 @@ class RearActivity : Activity() {
         view.onPageLoaded = {
             // The service's rebroadcast may have gone out before this page existed: ask again.
             sendBroadcast(Intent(ACTION_WEATHER_REQUEST).setPackage(packageName))
+            // A push can be lost (before load, or with a renderer that died): send it all again.
+            phoneState.resend()
         }
         if (!running) { view.onPause(); view.pauseTimers() }
     }
@@ -162,11 +173,13 @@ class RearActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        phoneState.start()
         syncRunning()
     }
 
     override fun onStop() {
         started = false
+        phoneState.stop()
         syncRunning()
         super.onStop()
     }
