@@ -117,6 +117,15 @@ object NoticeFilter {
  * marked public must not have its words shown there; its app name and icon still are.
  */
 object NoticePrivacy {
+    /**
+     * Whether the phone is locked in the sense that matters: someone without the credential could
+     * be looking. By the credential, not the screen: the front being off (not interactive) says
+     * nothing while the rear is being read, and a swipe-only lock screen protects nothing.
+     * [kgPresent] false (no KeyguardManager) counts as locked.
+     */
+    fun isLocked(kgPresent: Boolean, deviceLocked: Boolean, keyguardSecure: Boolean, interactive: Boolean): Boolean =
+        !kgPresent || deviceLocked || (keyguardSecure && !interactive)
+
     /** Notification.VISIBILITY_PUBLIC */
     const val VISIBILITY_PUBLIC = 1
 
@@ -128,8 +137,13 @@ object NoticePrivacy {
      * app's own public text if it wrote one, else the app name and icon alone.
      */
     fun redact(held: Held, locked: Boolean): Notice =
-        if (mayShowContent(locked, held.visibility)) held.notice
-        else held.notice.copy(
+        if (mayShowContent(locked, held.visibility)) {
+            // Its own words blank but a public version written: say that rather than nothing.
+            val n = held.notice
+            if (n.title.isBlank() && n.text.isBlank()) {
+                n.copy(title = Notice.cap(held.publicTitle, Notice.MAX_TITLE), text = Notice.cap(held.publicText, Notice.MAX_TEXT))
+            } else n
+        } else held.notice.copy(
             title = Notice.cap(held.publicTitle, Notice.MAX_TITLE),
             text = Notice.cap(held.publicText, Notice.MAX_TEXT),
             lines = emptyList(),

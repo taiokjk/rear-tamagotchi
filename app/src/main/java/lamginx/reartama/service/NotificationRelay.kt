@@ -141,14 +141,15 @@ class NotificationRelay : NotificationListenerService() {
         }.onFailure { Log.w(TAG, "notice list not sent: ${it.message}") }
     }
 
-    /**
-     * Locked when the keyguard is up, when it cannot be asked, or when the screen is off (the
-     * keyguard may engage a moment after, and the lock state is re-read on unlock regardless).
-     */
     private fun lockedNow(): Boolean {
-        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
+        val kg = getSystemService(KeyguardManager::class.java)
         val interactive = getSystemService(PowerManager::class.java)?.isInteractive == true
-        return locked || !interactive
+        return NoticePrivacy.isLocked(
+            kgPresent = kg != null,
+            deviceLocked = kg?.isDeviceLocked == true,
+            keyguardSecure = kg?.isKeyguardSecure == true,
+            interactive = interactive,
+        )
     }
 
     private fun verdict(sbn: StatusBarNotification, seenBefore: Boolean): NotificationAlert.Verdict {
@@ -247,9 +248,10 @@ class NotificationRelay : NotificationListenerService() {
     /** Taps open the notification's own content intent on the front display, if the key is one we hold. */
     private fun open(key: String) {
         if (!book.holds(key)) { Log.w(TAG, "open: unknown key ignored"); return }
-        if (!openThrottle.allow(key, android.os.SystemClock.elapsedRealtime())) { Log.w(TAG, "open: throttled"); return }
         val sbn = runCatching { activeNotifications }.getOrNull()?.firstOrNull { it.key == key }
         val intent: PendingIntent = sbn?.notification?.contentIntent ?: run { Log.w(TAG, "open: no content intent"); return }
+        // Only an attempt that has something to send spends the budget.
+        if (!openThrottle.allow(key, android.os.SystemClock.elapsedRealtime())) { Log.w(TAG, "open: throttled"); return }
         runCatching {
             // The sender is this service, not an app the user is in, so Android 14+ would otherwise
             // block the activity start; the front display is where the phone's own tap goes.

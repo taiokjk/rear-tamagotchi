@@ -207,4 +207,22 @@ class NoticeTest {
         assertFalse(NoticeFilter.relayable(true, false, "transport", false))
         assertFalse(NoticeFilter.relayable(true, false, null, true))
     }
+
+    @Test fun `no keyguard counts as locked`() = assertTrue(NoticePrivacy.isLocked(false, false, false, true))
+
+    @Test fun `insecure device with the front off is not locked`() = assertFalse(NoticePrivacy.isLocked(true, false, false, false))
+
+    @Test fun `secure device with the front off is locked`() = assertTrue(NoticePrivacy.isLocked(true, false, true, false))
+
+    @Test fun `secure device unlocked and interactive is not locked`() = assertFalse(NoticePrivacy.isLocked(true, false, true, true))
+
+    @Test fun `a device locked by its credential is locked`() = assertTrue(NoticePrivacy.isLocked(true, true, true, true))
+
+    @Test fun `unlocked falls back to public words when its own are blank`() {
+        val h = Held(notice(title = "", text = ""), 0, "pub title", "pub text")
+        val r = NoticePrivacy.redact(h, locked = false)
+        assertEquals("pub title", r.title); assertEquals("pub text", r.text)
+        val own = Held(notice(title = "mine", text = ""), 0, "pub", "pub")
+        assertEquals("mine", NoticePrivacy.redact(own, locked = false).title)
+    }
 }
