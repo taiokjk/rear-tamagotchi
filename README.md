@@ -1,0 +1,109 @@
+# Rear Tamagotchi
+
+A virtual pet that lives on the rear display of a **Xiaomi 18 Pro / MAX**. It runs
+[Tamaweb](https://github.com/autosam/Tamaweb) (feeding, playing, minigames, shop, evolving, the
+lot) in a WebView on the back screen, and the phone's own features appear inside the pet's room
+instead of as separate UI.
+
+Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamagotchi (dev)").
+
+## What the room shows
+
+- **Camera**: an item on the shelf. Tapping it opens the phone's camera app on the **rear** display.
+- **Notifications**: a notification arrives as an envelope. Tap it within 8 seconds to read the
+  full notification as a letter. If you don't, the pet carries the sending app's icon into the
+  carousel around the cameras (8 slots, one per app, with a count badge; the oldest is evicted).
+- **Status**: time and date on the wall calendar and clock, weather as a picture, temperature on a
+  thermometer, Wi-Fi as a router and cellular signal as a radio prop beside the room.
+- **Lock screen privacy**: while the phone is locked by a credential (secure lock), a notification
+  that is not marked public shows only its app name and icon, never its words. Swipe-only locks
+  count as unlocked.
+- **Save backup**: the pet's save is copied every 5 minutes to the app's own storage, outside the
+  WebView's, so clearing or rebuilding WebView data does not lose the pet. A deliberate reset is
+  respected and not undone.
+
+## Requirements
+
+- A **Xiaomi 18 Pro / MAX**, HyperOS 3 or newer (Android 14+ is the minimum the app declares;
+  built for arm64-v8a only).
+- **[Shizuku](https://shizuku.rikka.app/)**, running. Putting a window on the rear display needs
+  shell-level calls an ordinary app can't make.
+- Not alongside **Magic Rear**: both drive the same display. The setup screen warns if it is
+  installed.
+
+## Setup
+
+1. **Start Shizuku**: Developer options, Wireless debugging on, then **Start via Wireless
+   debugging** in Shizuku. With a computer (Shizuku 13.6 dropped the old `start.sh`):
+   `adb shell 'P=$(pm path moe.shizuku.privileged.api | head -n1 | cut -d: -f2); $(dirname $P)/lib/arm64/libshizuku.so'`.
+   Shizuku's guide: <https://rear.896.ro/en/guides/shizuku/>.
+2. **Open Rear Tamagotchi** and work down the setup list on the front screen. Each row opens the
+   right screen and ticks itself when done:
+   - Shizuku running and allowed;
+   - Xiaomi's own rear-screen app out of the way (hidden for your user, nothing deleted; one tap
+     restores it);
+   - notification access;
+   - this app's own notification (the keep-alive notice);
+   - no battery restrictions;
+   - autostart (HyperOS does not report it, so this row never ticks).
+3. Optionally set the weather city, temperature unit and rear brightness, then **Show on back**.
+4. Lock the app in recents so "clear all" doesn't close it.
+
+**Shizuku does not survive a reboot without root.** After each reboot, start Shizuku again
+(step 1) and the pet comes back on its own, with its save. The app stays running in between as a
+foreground service with a watchdog.
+
+## Permissions
+
+`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` (status props), `ACCESS_COARSE_LOCATION`
+(weather per city, read in the foreground only), `POST_NOTIFICATIONS` and
+`FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` (keep-alive), `RECEIVE_BOOT_COMPLETED`,
+`WAKE_LOCK`, plus notification-listener access you grant in Settings.
+
+## Network hosts
+
+No analytics, telemetry or crash reporting. Tamaweb's own gtag, Sentry, RudderStack and
+Google-Forms analytics, error and feedback calls are blocked. The only hosts reached:
+
+```
+https://appassets.androidplatform.net/   the game itself, served from the APK (not a real request)
+https://script.google.com/               Tamaweb's online pet features
+https://api.open-meteo.com/              weather
+https://geocoding-api.open-meteo.com/    the weather city you type, turned into coordinates
+```
+
+Any other WebView request gets an empty 403.
+
+## Building
+
+```bash
+git submodule update --init
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew -p buildSrc test
+(cd web && npm test)
+./build-install.sh        # debug build, installed on a connected phone
+```
+
+`assembleRelease` produces an unsigned APK unless `KEYSTORE_PATH` is set. Tamaweb is copied into
+the APK assets at build time and never edited in place; unavoidable build-time patches are listed
+in `web/PATCHES.md`.
+
+## Tested
+
+Unit and build checks run on the development machine. **Testing on a real device is pending**:
+this has not yet been confirmed working on a Xiaomi 18 Pro / MAX.
+
+## Credits and licence
+
+- **[Tamaweb](https://github.com/autosam/Tamaweb)** by autosam, the pet, its artwork and logic,
+  under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Its licence ships in
+  the APK assets. Because of the NonCommercial and ShareAlike terms, this app is for
+  non-commercial use and Tamaweb-derived parts stay under the same licence.
+- **Magic Rear** by 896kb (<https://gitlab.com/896kb/ai-usage-companion>, MIT): the Shizuku bridge
+  and rear-display approach were ported from it. Thanks also to
+  [u/Over_Squash3318](https://www.reddit.com/user/Over_Squash3318/) for first getting the panel
+  working on the Xiaomi 17 Pro Max.
+- Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
+- Not affiliated with Xiaomi. No warranty.
+
+The app's own code is MIT, see [LICENSE](LICENSE); Tamaweb is not covered by it.
