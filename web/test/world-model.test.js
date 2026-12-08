@@ -76,3 +76,53 @@ test('skyFor per weather word', () => {
     assert.deepStrictEqual(M.skyFor('rain'), { effect: 'rain', hidden: false, flash: false, clouds: true });
     assert.deepStrictEqual(M.skyFor('snow'), { effect: 'snow', hidden: false, flash: false, clouds: true });
 });
+
+const GAME = 96;
+const BOTTOM_BLOCKED_NATIVE = Math.ceil(93 / 6); // the rear's bottom 93 px at the usual 6x scale
+const KINDS = ['calendar', 'clock', 'weather', 'thermometer', 'camera', 'router', 'radio'];
+
+const layouts = () => [['DEFAULT_LAYOUT', M.layoutFor('')]].concat(
+    Object.keys(M.LAYOUTS).map((file) => [file, M.layoutFor('resources/img/background/house/' + file)]));
+const rectOf = (layout, kind) => ({ kind, x: layout[kind][0], y: layout[kind][1], w: M.SIZES[kind][0], h: M.SIZES[kind][1] });
+
+test('every layout places every object, with a known size', () => {
+    for (const [name, layout] of layouts()) {
+        for (const kind of KINDS) {
+            assert.ok(Array.isArray(layout[kind]) && layout[kind].length === 2, `${name}: no position for ${kind}`);
+            assert.ok(M.SIZES[kind], `no size for ${kind}`);
+        }
+    }
+    for (const [file, entry] of Object.entries(M.LAYOUTS)) {
+        for (const kind of Object.keys(entry)) assert.ok(KINDS.includes(kind), `${file}: unknown object ${kind}`);
+    }
+});
+
+test('no two wall objects overlap in any layout (router and radio live on the side canvas)', () => {
+    const wall = KINDS.filter((k) => k !== 'router' && k !== 'radio');
+    for (const [name, layout] of layouts()) {
+        const rects = wall.map((k) => rectOf(layout, k));
+        for (let i = 0; i < rects.length; i++) {
+            for (let j = i + 1; j < rects.length; j++) {
+                const a = rects[i], b = rects[j];
+                const hit = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                assert.ok(!hit, `${name}: ${a.kind} overlaps ${b.kind}`);
+            }
+        }
+    }
+});
+
+test('all objects lie inside the 96x96 game, in-room router and radio included', () => {
+    for (const [name, layout] of layouts()) {
+        for (const kind of KINDS) {
+            const r = rectOf(layout, kind);
+            assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= GAME && r.y + r.h <= GAME, `${name}: ${kind} is outside the room`);
+        }
+    }
+});
+
+test('the tappable camera ends above the untouchable bottom band', () => {
+    for (const [name, layout] of layouts()) {
+        const r = rectOf(layout, 'camera');
+        assert.ok(r.y + r.h <= GAME - BOTTOM_BLOCKED_NATIVE, `${name}: camera reaches the bottom band`);
+    }
+});

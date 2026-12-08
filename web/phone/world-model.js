@@ -65,7 +65,7 @@
     };
     const LAYOUTS = {
         '03.png': { calendar: [8, 2], clock: [27, 2], weather: [27, 17], thermometer: [44, 2], camera: [76, 2] },
-        '07.png': { calendar: [3, 3], clock: [22, 3], weather: [22, 18], thermometer: [40, 3], camera: [70, 3] },
+        '07.png': { calendar: [16, 3], clock: [42, 3], weather: [42, 18], thermometer: [56, 3], camera: [75, 3] },
         '08.png': { calendar: [4, 3], clock: [24, 3], weather: [24, 17], thermometer: [44, 3], camera: [74, 12] },
     };
     const fileOf = (src) => String(src || '').split('/').pop();
