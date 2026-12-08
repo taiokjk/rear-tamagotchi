@@ -1,0 +1,30 @@
+# earlier projects kept for reference only: Magic Rear's source and both old git histories
+/reference/
+
+# android / gradle
+*.iml
+.gradle/
+local.properties
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+.kotlin/
+
+# web tests
+node_modules/
+
+# signing material: never commit
+*.jks
+*.keystore
+keystore.properties
+
+# agent scratch space
+.superpowers/
+.worktrees/
+.claude/
+
+# ide / os
+.idea/
+*.hprof
+.DS_Store
