@@ -1,0 +1,267 @@
+package lamginx.reartama.rear
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.FrameLayout
+import lamginx.reartama.Panel
+
+/**
+ * The pet's window on the rear display. A PLACEHOLDER: a black screen holding the display the way
+ * the real window must (keep-screen-on, over the lock, across the lens cutout, HyperOS's own
+ * double-tap sleep taken over); Task 5 replaces its content with the WebView.
+ *
+ * Runs in its own process (`:rear`), so it keeps its lifecycle when the app's process is
+ * backgrounded; the shell service (RearUserService) places it and keeps it placed.
+ */
+class RearActivity : Activity() {
+
+    private lateinit var root: FrameLayout
+    private var veil: View? = null
+    private val sleepStage = DoubleTapSleep()
+    private var systemDoubleTapTakenOver = false
+    private var strandedSinceMs = -1L
+    private var lastEscapeMs = 0L
+    private var receiverRegistered = false
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == ACTION_FINISH) finish()
+        }
+    }
+
+    private val doubleTaps by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                // A second double tap during the dim calls it off; a single touch does not.
+                if (sleepStage.dimming) endDim() else beginDim()
+                return false
+            }
+        })
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        overridePendingTransition(0, 0)
+        // FLAG_KEEP_SCREEN_ON: the pet is meant to be there permanently, not following the
+        // system timeout (without it MIUI powers the rear display down within about five seconds).
+        //
+        // NO turn-screen-on, and that is a fix rather than an omission. This activity is
+        // necessarily created on the MAIN display before being moved to the rear when the
+        // keyguard aborts the direct start, so a turn-screen-on flag fires on display 0 and wakes
+        // the phone (measured: a relaunch took mWakefulness from Dozing to Awake). The rear is
+        // woken explicitly instead, by the shell service, with `input -d <display> keyevent
+        // WAKEUP`; that targets one display, the flag could not.
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+        )
+        setShowWhenLocked(true)
+        // The display is LIVE inside the reported cutout: render across its whole width.
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        window.setDecorFitsSystemWindows(false)
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        takeOverDoubleTap()
+        // Not exported: only the app (and this process) may take the window down. The shell
+        // service never broadcasts to it; the app sends ACTION_FINISH itself (ShizukuBridge.hide).
+        registerReceiver(receiver, IntentFilter(ACTION_FINISH), Context.RECEIVER_NOT_EXPORTED)
+        receiverRegistered = true
+    }
+
+    override fun onDestroy() {
+        if (receiverRegistered) runCatching { unregisterReceiver(receiver) }
+        super.onDestroy()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (systemDoubleTapTakenOver) doubleTaps.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /**
+     * THE DOUBLE TAP, done the way Xiaomi's own rear screen does it. By default HyperOS itself
+     * handles a double tap on the rear display and switches it off on the spot, before the
+     * window hears anything. The official app opts its window out of that gesture with a MIUI
+     * window flag (read by name at runtime: it is not in the public SDK) and handles the double
+     * tap itself — dim first, off after a few seconds, a touch in between calling it off. So does
+     * this window. If the flag cannot be set (another ROM, a renamed field) the system keeps the
+     * gesture and nothing else changes.
+     */
+    private fun takeOverDoubleTap() {
+        // The flag and MIUI's extraFlags are hidden members: filtered from ordinary reflection
+        // since Android 9, visible to the official app only because it is a system app.
+        // HiddenApiBypass lifts the filter for this process. (Its 4.3 crashed natively on this
+        // Android release; 6.x is the one built for it.)
+        runCatching { org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("") }
+            .onFailure { Log.w(TAG, "hidden-api exemption failed: ${it.message}") }
+        val lp = WindowManager.LayoutParams::class.java
+        val statics = runCatching {
+            org.lsposed.hiddenapibypass.HiddenApiBypass.getStaticFields(lp).filterIsInstance<java.lang.reflect.Field>()
+        }.getOrDefault(emptyList())
+        val flag = statics.firstOrNull { it.name == "MIUI_FLAG_DISABLE_SUBSCREEN_DOUBLE_TAP" }
+            ?.let { f -> runCatching { f.isAccessible = true; f.getInt(null) }.getOrNull() }
+        if (flag == null) {
+            Log.i(TAG, "no MIUI_FLAG_DISABLE_SUBSCREEN_DOUBLE_TAP on this ROM — the system keeps the double tap")
+            return
+        }
+        // What the gesture actually consults is the window's MIUI *input* flags, which the
+        // official app reads and writes through a hidden `miuiFlags` field on the layout params;
+        // setExtraFlags, the other MIUI channel, did not reach it.
+        val attrs = window.attributes
+        val fields = runCatching {
+            org.lsposed.hiddenapibypass.HiddenApiBypass.getInstanceFields(lp).filterIsInstance<java.lang.reflect.Field>()
+        }.getOrDefault(emptyList())
+        val viaMiuiFlags = fields.firstOrNull { it.name == "miuiFlags" }?.let { f ->
+            runCatching {
+                f.isAccessible = true
+                f.setInt(attrs, f.getInt(attrs) or flag)
+                window.attributes = attrs
+                true
+            }.onFailure { Log.w(TAG, "miuiFlags failed: ${it.message}") }.getOrDefault(false)
+        } ?: false
+        val viaMethod = runCatching {
+            org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(android.view.Window::class.java, window, "setExtraFlags", flag, flag)
+            true
+        }.getOrDefault(false)
+        systemDoubleTapTakenOver = viaMiuiFlags || viaMethod
+        Log.i(TAG, "double tap: flag=0x${flag.toString(16)} miuiFlags=$viaMiuiFlags setExtraFlags=$viaMethod")
+    }
+
+    /**
+     * The dim: a veil, never the backlight (a fixed brightness override is BRIGHTER than a panel
+     * auto-brightness has turned right down), and the display let go of so that HyperOS powers it
+     * down on its own rear timeout. Released NOW, not when the dim ends: releasing the hold makes
+     * the window manager drop a wakelock that the power manager counts as fresh user activity,
+     * which landed after a power-off and lit the display straight back up.
+     */
+    private fun beginDim() {
+        if (!sleepStage.doubleTap(SystemClock.uptimeMillis())) return
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val v = veil ?: View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            alpha = 0f
+            isClickable = false
+        }.also { veil = it }
+        if (v.parent == null) root.addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        v.animate().cancel()
+        v.animate().alpha(DoubleTapSleep.VEIL_ALPHA).setDuration(DoubleTapSleep.VEIL_IN_MS).start()
+        Log.i(TAG, "double tap: dimmed and let go — HyperOS powers the display down on its rear timeout")
+    }
+
+    private fun endDim() {
+        sleepStage.reset()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        veil?.let { v ->
+            v.animate().cancel()
+            v.animate().alpha(0f).setDuration(DoubleTapSleep.VEIL_OUT_MS)
+                .withEndAction { if (!sleepStage.dimming) (v.parent as? ViewGroup)?.removeView(v) }.start()
+        }
+    }
+
+    // -- stranded: on the wrong display ----------------------------------------------------
+
+    /**
+     * Stage 3, if still stranded after [STRAND_GRACE_MS]: finish. Being trapped behind a
+     * fullscreen window on the front is worse than losing the pet, and it comes back on its own.
+     * The grace period is what stops this firing during normal placement, which is legitimately
+     * on display 0 for a moment by design.
+     */
+    private val evictIfStranded = Runnable {
+        if (display?.displayId == Panel.DISPLAY_ID) return@Runnable
+        Log.w(TAG, "still on display ${display?.displayId} after the grace period — finishing")
+        finish()
+    }
+
+    /**
+     * Show the way out, and ask to be moved back — but not without limit. THE BROADCAST COSTS A
+     * WINDOW TRANSITION: it ends in a request to place this activity on the rear, and
+     * system_server builds a Transition for every one. system_server on this phone aborts with
+     * "global reference table overflow (max=51200)" from ~40,000 unreleased Transition$Token
+     * instances — roughly 25,000 accumulated in the two minutes between two such crashes — so a
+     * move that does not take must not arm the next request as fast as the looper will carry it.
+     * Not releasing its own tokens is HyperOS's bug; asking for them faster than any display can
+     * answer is ours. Showing the system bars stays unthrottled: it is local, and it is the
+     * user's way out.
+     */
+    private fun escapeAndRequestMove() {
+        window.insetsController?.show(WindowInsets.Type.systemBars())
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastEscapeMs < ESCAPE_FLOOR_MS) return
+        lastEscapeMs = now
+        sendBroadcast(Intent(ACTION_STRANDED).setPackage(packageName))
+    }
+
+    private fun armEvictionTimer() {
+        window.decorView.removeCallbacks(evictIfStranded)
+        if (display?.displayId == Panel.DISPLAY_ID) {
+            strandedSinceMs = -1L
+            return
+        }
+        // Wrong display: the way out, and a move requested on EVERY arm, not once.
+        escapeAndRequestMove()
+        val now = SystemClock.elapsedRealtime()
+        if (strandedSinceMs < 0) strandedSinceMs = now
+        val remaining = STRAND_GRACE_MS - (now - strandedSinceMs)
+        if (remaining <= 0) evictIfStranded.run() else window.decorView.postDelayed(evictIfStranded, remaining)
+    }
+
+    private fun hideBars() {
+        if (display?.displayId != Panel.DISPLAY_ID) return
+        window.insetsController?.apply {
+            hide(WindowInsets.Type.systemBars())
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideBars()
+        armEvictionTimer()
+    }
+
+    // The display move surfaces here, not necessarily as a fresh onResume — the manifest's
+    // configChanges list exists to stop it recreating the activity. Re-armed from both, or a
+    // move that lands late leaves the timer running against stale information.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hideBars()
+        armEvictionTimer()
+    }
+
+    override fun onPause() {
+        window.decorView.removeCallbacks(evictIfStranded)
+        super.onPause()
+    }
+
+    companion object {
+        private const val TAG = "ReartamaRearActivity"
+
+        /** App to window: finish. Sent by the app's process, package-scoped. */
+        const val ACTION_FINISH = "lamginx.reartama.FINISH"
+
+        /** Window to app: this window is on the wrong display and wants moving back (Task 3's service handles it). */
+        const val ACTION_STRANDED = "lamginx.reartama.STRANDED"
+
+        /** The payload placed with the start (`am start --es state <payload>`); opaque to the shell. */
+        const val EXTRA_PAYLOAD = "state"
+
+        const val STRAND_GRACE_MS = 4_000L
+        const val ESCAPE_FLOOR_MS = 1_000L
+    }
+}

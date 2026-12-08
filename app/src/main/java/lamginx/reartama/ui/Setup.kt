@@ -23,7 +23,7 @@ object Setup {
     /**
      * @param satisfied null when the state cannot be read: shown as advice, not as a box that
      *   can never tick
-     * @param needsShizuku disabled until the Shizuku wiring lands (Task 2)
+     * @param needsShizuku tapping it asks Shizuku for something (permission, or the shell service)
      * @param open where a tap sends the user, or null when there is nowhere to send them
      */
     data class Step(
@@ -76,7 +76,8 @@ object Setup {
             ),
             Step(
                 Row.XIAOMI_REAR, "Xiaomi's rear-screen app out of the way",
-                "HyperOS's own rear-screen app takes the display back from this one while it runs.",
+                "HyperOS's own rear-screen app takes the display back from this one while it runs. " +
+                    "Tap to hide it (or to bring it back).",
                 satisfied = xiaomiInstalled?.not(),
                 needsShizuku = true,
             ),

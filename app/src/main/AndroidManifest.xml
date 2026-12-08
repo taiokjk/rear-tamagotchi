@@ -34,6 +34,24 @@
             </intent-filter>
         </activity>
 
+        <!--
+          The pet's window. Exported: HyperOS denies the shell's START_ANY_ACTIVITY on a
+          non-exported target. Its own process keeps its lifecycle when the app is backgrounded.
+          miui.rear.policy lets HyperOS allow a start straight onto the rear display.
+        -->
+        <activity
+            android:name=".rear.RearActivity"
+            android:exported="true"
+            android:process=":rear"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.rear"
+            android:excludeFromRecents="true"
+            android:screenOrientation="nosensor"
+            android:configChanges="density|screenSize|smallestScreenSize|screenLayout|orientation|uiMode"
+            android:theme="@style/RearTheme">
+            <meta-data android:name="miui.rear.policy" android:value="1" />
+        </activity>
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

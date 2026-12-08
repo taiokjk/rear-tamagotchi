@@ -18,19 +18,25 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import lamginx.reartama.BuildConfig
 import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.PetConfig
 import lamginx.reartama.data.TemperatureUnit
+import lamginx.reartama.rear.ShizukuBridge
+import kotlin.concurrent.thread
 
 /** The front-screen setup app: permission rows, then the few choices the pet needs. */
 class MainActivity : Activity() {
 
     private lateinit var content: LinearLayout
     private lateinit var config: PetConfig
+    private lateinit var bridge: ShizukuBridge
+    private var shizuku = ShizukuBridge.Status(running = false, granted = false, rearDisplayId = -1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         config = ConfigStore.load(this)
+        bridge = ShizukuBridge(applicationContext)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(32), dp(20), dp(32))
@@ -57,6 +63,7 @@ class MainActivity : Activity() {
             )
         }
 
+        shizuku = bridge.status()
         Setup.steps(this).forEach { content.addView(stepRow(it)) }
 
         content.addView(text("Weather city", 16f, bold = true).apply { setPadding(0, dp(24), 0, 0) })
@@ -92,22 +99,44 @@ class MainActivity : Activity() {
             },
         )
 
-        content.addView(text("Rear brightness (set once the rear display is connected)", 16f, bold = true)
-            .apply { setPadding(0, dp(16), 0, 0) })
+        content.addView(text("Rear brightness", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) })
         content.addView(
             SeekBar(this).apply {
-                max = 255
-                progress = config.rearBrightness ?: 128
-                isEnabled = false
+                max = 254
+                progress = (config.rearBrightness ?: 128).coerceIn(1, 255) - 1
+                isEnabled = shizuku.ready
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = Unit
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) {
+                        val level = (bar?.progress ?: return) + 1
+                        update { it.copy(rearBrightness = level) }
+                        thread { bridge.setRearBrightness(level) }
+                    }
+                })
             },
         )
 
-        content.addView(
-            Button(this).apply {
-                this.text = "Show on back"
-                isEnabled = false
-            },
-        )
+        if (BuildConfig.DEBUG) {
+            content.addView(
+                Button(this).apply {
+                    this.text = "Place now"
+                    isEnabled = shizuku.ready
+                    setOnClickListener { thread { bridge.place("{}", bridge.rearDisplayId(), true) } }
+                },
+            )
+        }
+    }
+
+    private fun onXiaomiRearTapped() {
+        val hidden = Setup.xiaomiRearAppInstalled(packageManager) == false
+        thread {
+            val done = bridge.setXiaomiRearApp(installed = hidden)
+            runOnUiThread {
+                if (done != true) Toast.makeText(this, "Could not change Xiaomi's rear-screen app.", Toast.LENGTH_SHORT).show()
+                render()
+            }
+        }
     }
 
     private fun stepRow(step: Setup.Step): View {
@@ -116,23 +145,37 @@ class MainActivity : Activity() {
             false -> "\u25CB "
             null -> "\u2022 "
         }
-        val tappable = step.open != null && !step.needsShizuku
+        // The Shizuku row is always the way in; the rows that run through it wait for it.
+        val enabled = step.row == Setup.Row.SHIZUKU || !step.needsShizuku || (shizuku.running && shizuku.granted)
+        val tappable = enabled && (step.open != null || step.row == Setup.Row.XIAOMI_REAR)
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, dp(4))
-            alpha = if (step.needsShizuku) 0.5f else 1f
+            alpha = if (enabled) 1f else 0.5f
             addView(text(tick + step.title, 16f, bold = true))
             addView(text(step.why, 13f, colour = Color.GRAY))
             if (tappable) {
                 isClickable = true
                 setOnClickListener {
-                    try {
-                        startActivity(step.open!!())
-                    } catch (e: ActivityNotFoundException) {
-                        Toast.makeText(context, "Nothing on this phone can open that.", Toast.LENGTH_SHORT).show()
+                    when (step.row) {
+                        Setup.Row.SHIZUKU ->
+                            if (shizuku.running && !shizuku.granted) {
+                                bridge.requestPermission(this@MainActivity)
+                                postDelayed({ render() }, 1_000)
+                            } else open(step)
+                        Setup.Row.XIAOMI_REAR -> onXiaomiRearTapped()
+                        else -> open(step)
                     }
                 }
             }
+        }
+    }
+
+    private fun open(step: Setup.Step) {
+        try {
+            startActivity(step.open!!())
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "Nothing on this phone can open that.", Toast.LENGTH_SHORT).show()
         }
     }
 
