@@ -73,7 +73,7 @@ class RearActivity : Activity() {
             // Dozing means dark ON PURPOSE (the double-tap sleep), sent from beginDim/endDim. A
             // display that merely went off (the front was locked) must not announce it, or the
             // service would skip relighting the pet; a lit display always clears it.
-            DozingSignal.onDisplayChange(lit)?.let(::sendDozing)
+            DozingSignal.onDisplayChange(lit, sleepStage.dimming)?.let(::sendDozing)
             syncRunning()
         }
     }
@@ -247,7 +247,6 @@ class RearActivity : Activity() {
     private fun beginDim() {
         if (!sleepStage.doubleTap(SystemClock.uptimeMillis())) return
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        sendDozing(true)
         val v = veil ?: View(this).apply {
             setBackgroundColor(Color.BLACK)
             alpha = 0f

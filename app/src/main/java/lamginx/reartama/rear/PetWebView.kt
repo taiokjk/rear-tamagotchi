@@ -100,15 +100,15 @@ class PetWebView(
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             Log.w(TAG, "renderer gone (crashed=${detail.didCrash()}), rebuilding the view")
-            val parent = parent as? ViewGroup ?: return true
+            val parent = parent as? ViewGroup ?: run { destroy(); return true }
             val index = parent.indexOfChild(this@PetWebView)
             val now = SystemClock.elapsedRealtime()
-            deaths.removeAll { now - it > DEATH_WINDOW_MS }
             deaths.addLast(now)
+            val stop = DeathBackoff.shouldStop(deaths, now)
             parent.removeView(this@PetWebView)
             destroy()
-            if (deaths.size > MAX_DEATHS) {
-                Log.e(TAG, "renderer died ${deaths.size} times within ${DEATH_WINDOW_MS / 1000}s, not rebuilding")
+            if (stop) {
+                Log.e(TAG, "renderer died ${deaths.size} times within ${DeathBackoff.WINDOW_MS / 1000}s, not rebuilding")
                 return true
             }
             val replaced = onReplaced
@@ -135,8 +135,6 @@ class PetWebView(
     companion object {
         private const val TAG = "ReartamaPetWebView"
         private const val REBUILD_DELAY_MS = 1_000L
-        private const val DEATH_WINDOW_MS = 60_000L
-        private const val MAX_DEATHS = 3
         const val START_URL = "${RequestPolicy.ASSET_ORIGIN}/assets/tamaweb/index.html"
     }
 }
