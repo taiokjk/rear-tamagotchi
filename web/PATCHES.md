@@ -30,3 +30,6 @@ The `Tamaweb/` submodule is never edited. `app/build.gradle.kts` task `syncTamaw
 ## Save backup (Task 7)
 - `boot.js` restores the pet from `AndroidPhone.loadBackup()` whenever `localStorage.pet` is missing (every page load, not only the first), then reloads once. A `reset` marker is never restored.
 - `backup.js` (after `geometry.js`) saves every 5 min and when hidden; it wraps `Storage.removeItem('pet')`/`clear()` to leave a reset marker so a deliberate reset sticks.
+
+## Notifications (Task 11)
+- `notice-machine.js` (pure state machine) and `notice-world.js` (envelope, walk, ring, letter) are injected after `notices.js`, before `phone-world.js`. Notice text is rendered only via textContent.

@@ -162,6 +162,27 @@ s.px(ox + 5, 5, K)
 s.px(ox + 5, 8, K)
 s.save('weather.png')
 
+# envelope, 22x16: the app's icon (8x8) is composited into the stamp frame at (13, 3) at runtime
+s = Sheet(22, 16)
+s.box(0, 1, 22, 15, K, CREAM)
+for i in range(7):
+    s.px(1 + i, 14 - i, GREY)
+    s.px(20 - i, 14 - i, GREY)
+for y in (4, 6, 8):
+    s.rect(3, y, 7, 1, GREY)
+s.box(12, 2, 9, 9, K, W)
+s.save('envelope.png')
+
+# carousel slot, 20x20: a brass porthole ring with a dark glass centre
+s = Sheet(20, 20)
+cx = cy = 9.5
+for y in range(20):
+    for x in range(20):
+        d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+        if d <= 9.8:
+            s.px(x, y, K if d > 8.8 else (YEL if d > 7.2 else (DWOOD if d > 6.4 else (55, 62, 80, 255))))
+s.save('slot.png')
+
 # 1x1 white, scaled up by the game for the lightning flash
 s = Sheet(1, 1)
 s.px(0, 0, W)
