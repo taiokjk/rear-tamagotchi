@@ -85,6 +85,15 @@ data class Notice(
 
 object NoticeFilter {
     /**
+     * The state-of-something and not-dismissable posts that are never news, however they read:
+     * ongoing, not clearable, media/transport (a player), and the service/progress categories.
+     */
+    fun relayable(clearable: Boolean, ongoing: Boolean, category: String?, media: Boolean): Boolean {
+        if (!clearable || ongoing || media) return false
+        return category != "service" && category != "progress" && category != "transport"
+    }
+
+    /**
      * Whether a notification is news worth carrying into the pet's world. Ongoing posts are the
      * state of something (a player, a download), a group summary only counts its children, the
      * app's own notification would be the pet reporting itself, and one with no words says nothing.
@@ -112,6 +121,68 @@ object NoticePrivacy {
     const val VISIBILITY_PUBLIC = 1
 
     fun mayShowContent(locked: Boolean, visibility: Int): Boolean = !locked || visibility == VISIBILITY_PUBLIC
+
+    /**
+     * What may be sent to the rear for [held] right now. Decided at send time, from the lock state
+     * then, because a notice outlives the lock state it arrived in. Locked and not public: the
+     * app's own public text if it wrote one, else the app name and icon alone.
+     */
+    fun redact(held: Held, locked: Boolean): Notice =
+        if (mayShowContent(locked, held.visibility)) held.notice
+        else held.notice.copy(
+            title = Notice.cap(held.publicTitle, Notice.MAX_TITLE),
+            text = Notice.cap(held.publicText, Notice.MAX_TEXT),
+            lines = emptyList(),
+        )
+}
+
+/** A notice in full, with what is needed to redact it later: its visibility and public version's words. */
+data class Held(
+    val notice: Notice,
+    val visibility: Int,
+    val publicTitle: String = "",
+    val publicText: String = "",
+)
+
+/** Which held notices go to the page: the newest [perApp] of each of the [apps] most recent apps. */
+object NoticeSelection {
+    const val APPS = 8
+    const val PER_APP = 3
+
+    /** [all] oldest first; the result keeps that order. */
+    fun forCarousel(all: List<Notice>, apps: Int = APPS, perApp: Int = PER_APP): List<Notice> {
+        val count = HashMap<String, Int>()
+        val keep = HashSet<String>()
+        for (n in all.asReversed()) {
+            val c = count[n.pkg] ?: 0
+            if (c == 0 && count.size >= apps) continue
+            if (c >= perApp) continue
+            count[n.pkg] = c + 1
+            keep.add(n.key)
+        }
+        return all.filter { it.key in keep }
+    }
+}
+
+/** Opening a notification sends its intent with background starts allowed, so it is paced. */
+class OpenThrottle(private val sameKeyMs: Long = SAME_KEY_MS, private val globalMs: Long = GLOBAL_MS) {
+    private val lastByKey = HashMap<String, Long>()
+    private var lastAny = Long.MIN_VALUE
+
+    fun allow(key: String, nowMs: Long): Boolean {
+        if (lastAny != Long.MIN_VALUE && nowMs - lastAny < globalMs) return false
+        val last = lastByKey[key]
+        if (last != null && nowMs - last < sameKeyMs) return false
+        lastAny = nowMs
+        lastByKey[key] = nowMs
+        if (lastByKey.size > 64) lastByKey.entries.removeIf { nowMs - it.value >= sameKeyMs }
+        return true
+    }
+
+    companion object {
+        const val SAME_KEY_MS = 2_000L
+        const val GLOBAL_MS = 1_000L
+    }
 }
 
 /**
@@ -119,7 +190,7 @@ object NoticePrivacy {
  * only by its key, and only a key held here is ever acted on.
  */
 class NoticeBook(private val max: Int = MAX_HELD, private val dedupeMs: Long = DEDUPE_MS) {
-    private val held = LinkedHashMap<String, Notice>()
+    private val held = LinkedHashMap<String, Held>()
     private var lastFingerprint: String? = null
     private var lastAt = 0L
 
@@ -127,13 +198,14 @@ class NoticeBook(private val max: Int = MAX_HELD, private val dedupeMs: Long = D
      * Holds [n] unless it is the same words arriving again within [dedupeMs] (the system
      * re-delivers one post more than once). A re-post of a held key replaces it. True if accepted.
      */
-    fun accept(n: Notice, nowMs: Long): Boolean {
+    fun accept(h: Held, nowMs: Long): Boolean {
+        val n = h.notice
         val fingerprint = "${n.key}\u0000${n.title}\u0000${n.text}"
         if (fingerprint == lastFingerprint && nowMs - lastAt < dedupeMs) return false
         lastFingerprint = fingerprint
         lastAt = nowMs
         held.remove(n.key)
-        held[n.key] = n
+        held[n.key] = h
         while (held.size > max) held.remove(held.keys.first())
         return true
     }
@@ -145,7 +217,7 @@ class NoticeBook(private val max: Int = MAX_HELD, private val dedupeMs: Long = D
     /** Forgets whatever is no longer posted on the front; true if anything went. */
     fun prune(activeKeys: Set<String>): Boolean = held.keys.retainAll(activeKeys)
 
-    fun all(): List<Notice> = held.values.toList()
+    fun all(): List<Held> = held.values.toList()
 
     companion object {
         const val MAX_HELD = 64

@@ -98,7 +98,7 @@ class NoticeTest {
     @Test fun `book only holds what it was given`() {
         val book = NoticeBook()
         assertFalse(book.holds("k"))
-        assertTrue(book.accept(notice("k"), 0))
+        assertTrue(book.accept(Held(notice("k"), 1), 0))
         assertTrue(book.holds("k"))
         assertFalse(book.holds("unknown"))
         assertFalse(book.holds(""))
@@ -106,30 +106,30 @@ class NoticeTest {
 
     @Test fun `book remove and prune`() {
         val book = NoticeBook()
-        book.accept(notice("a", text = "1"), 0)
-        book.accept(notice("b", text = "2"), 0)
-        book.accept(notice("c", text = "3"), 0)
+        book.accept(Held(notice("a", text = "1"), 1), 0)
+        book.accept(Held(notice("b", text = "2"), 1), 0)
+        book.accept(Held(notice("c", text = "3"), 1), 0)
         assertTrue(book.remove("a"))
         assertFalse(book.remove("a"))
         assertTrue(book.prune(setOf("b")))
-        assertEquals(listOf("b"), book.all().map { it.key })
+        assertEquals(listOf("b"), book.all().map { it.notice.key })
         assertFalse(book.prune(setOf("b")))
     }
 
     @Test fun `book drops an identical repeat within the window only`() {
         val book = NoticeBook(dedupeMs = 3_000)
-        assertTrue(book.accept(notice("k"), 1_000))
-        assertFalse(book.accept(notice("k"), 1_002))
-        assertTrue(book.accept(notice("k", text = "edited"), 1_003))
-        assertTrue(book.accept(notice("k", text = "edited"), 9_000))
+        assertTrue(book.accept(Held(notice("k"), 1), 1_000))
+        assertFalse(book.accept(Held(notice("k"), 1), 1_002))
+        assertTrue(book.accept(Held(notice("k", text = "edited"), 1), 1_003))
+        assertTrue(book.accept(Held(notice("k", text = "edited"), 1), 9_000))
     }
 
     @Test fun `book evicts the oldest past its bound`() {
         val book = NoticeBook(max = 2)
-        book.accept(notice("a", text = "1"), 0)
-        book.accept(notice("b", text = "2"), 0)
-        book.accept(notice("c", text = "3"), 0)
-        assertEquals(listOf("b", "c"), book.all().map { it.key })
+        book.accept(Held(notice("a", text = "1"), 1), 0)
+        book.accept(Held(notice("b", text = "2"), 1), 0)
+        book.accept(Held(notice("c", text = "3"), 1), 0)
+        assertEquals(listOf("b", "c"), book.all().map { it.notice.key })
         assertFalse(book.holds("a"))
     }
 
@@ -138,5 +138,73 @@ class NoticeTest {
         assertTrue(NoticePrivacy.mayShowContent(locked = true, visibility = NoticePrivacy.VISIBILITY_PUBLIC))
         assertFalse(NoticePrivacy.mayShowContent(locked = true, visibility = 0))
         assertFalse(NoticePrivacy.mayShowContent(locked = true, visibility = -1))
+    }
+
+    private fun held(vis: Int, pt: String = "", px: String = "") =
+        Held(notice(title = "secret", text = "body", lines = listOf("l")), vis, pt, px)
+
+    @Test fun `redact leaves everything when unlocked`() {
+        assertEquals("secret", NoticePrivacy.redact(held(0), locked = false).title)
+    }
+
+    @Test fun `redact while locked strips a private notice to its public words`() {
+        val r = NoticePrivacy.redact(held(0, "New message", "Tap to see"), locked = true)
+        assertEquals("New message", r.title)
+        assertEquals("Tap to see", r.text)
+        assertEquals(emptyList<String>(), r.lines)
+        assertEquals("com.a.b", r.pkg)
+        assertEquals("/notice-icons/com.a.b.png", r.icon)
+    }
+
+    @Test fun `redact while locked with no public version leaves the app only`() {
+        val r = NoticePrivacy.redact(held(-1), locked = true)
+        assertEquals("", r.title); assertEquals("", r.text)
+    }
+
+    @Test fun `redact keeps a public notice while locked`() {
+        assertEquals("secret", NoticePrivacy.redact(held(NoticePrivacy.VISIBILITY_PUBLIC), locked = true).title)
+    }
+
+    @Test fun `redact is decided per call so unlock restores and lock strips`() {
+        val h = held(0, "pub", "")
+        assertEquals("pub", NoticePrivacy.redact(h, true).title)
+        assertEquals("secret", NoticePrivacy.redact(h, false).title)
+        assertEquals("pub", NoticePrivacy.redact(h, true).title)
+    }
+
+    @Test fun `open throttle ignores the same key within 2s and any open within 1s`() {
+        val t = OpenThrottle()
+        assertTrue(t.allow("a", 10_000))
+        assertFalse(t.allow("b", 10_500))
+        assertTrue(t.allow("b", 11_000))
+        assertFalse(t.allow("a", 11_500))
+        assertTrue(t.allow("a", 12_000))
+        assertFalse(t.allow("a", 12_100))
+    }
+
+    private fun n(key: String, pkg: String) = notice(key).copy(pkg = pkg)
+
+    @Test fun `carousel selection keeps the newest per app for the newest apps`() {
+        val all = listOf(n("a1", "p.a"), n("a2", "p.a"), n("b1", "p.b"), n("a3", "p.a"), n("a4", "p.a"))
+        val sel = NoticeSelection.forCarousel(all, apps = 8, perApp = 3).map { it.key }
+        assertEquals(listOf("a2", "b1", "a3", "a4"), sel)
+    }
+
+    @Test fun `carousel selection drops the oldest apps past the limit`() {
+        val all = (1..10).map { n("k$it", "p.app$it") }
+        val sel = NoticeSelection.forCarousel(all).map { it.key }
+        assertEquals((3..10).map { "k$it" }, sel)
+        assertEquals(24, NoticeSelection.forCarousel((1..100).map { n("x$it", "p.a${it % 20}") }).size)
+    }
+
+    @Test fun `relayable excludes ongoing, not clearable, media and service or progress`() {
+        assertTrue(NoticeFilter.relayable(true, false, "msg", false))
+        assertTrue(NoticeFilter.relayable(true, false, null, false))
+        assertFalse(NoticeFilter.relayable(false, false, null, false))
+        assertFalse(NoticeFilter.relayable(true, true, null, false))
+        assertFalse(NoticeFilter.relayable(true, false, "service", false))
+        assertFalse(NoticeFilter.relayable(true, false, "progress", false))
+        assertFalse(NoticeFilter.relayable(true, false, "transport", false))
+        assertFalse(NoticeFilter.relayable(true, false, null, true))
     }
 }

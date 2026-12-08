@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Parcelable
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -35,54 +36,57 @@ class NotificationRelay : NotificationListenerService() {
 
     private val book = NoticeBook()
     private val seen = NotificationAlert.SeenKeys()
-    private var receiverRegistered = false
+    private val openThrottle = OpenThrottle()
 
     private val fromRear = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                RearActivity.ACTION_NOTIFICATIONS_SYNC -> sendActive()
+                RearActivity.ACTION_NOTIFICATIONS_SYNC,
+                Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> sendActive()
                 RearActivity.ACTION_OPEN_NOTIFICATION -> intent.getStringExtra(RearActivity.EXTRA_NOTIFICATION_KEY)?.let(::open)
                 RearActivity.ACTION_DISMISS_NOTIFICATION -> intent.getStringExtra(RearActivity.EXTRA_NOTIFICATION_KEY)?.let(::dismiss)
             }
         }
     }
 
+    // Registered for the service's whole life, not the binding's: a sync that arrives while the
+    // listener is unbound is answered from the book instead of being lost.
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(
+            this, fromRear,
+            IntentFilter().apply {
+                addAction(RearActivity.ACTION_NOTIFICATIONS_SYNC)
+                addAction(RearActivity.ACTION_OPEN_NOTIFICATION)
+                addAction(RearActivity.ACTION_DISMISS_NOTIFICATION)
+                // The lock state redacts what the rear shows, so a change of it re-sends the list.
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
     override fun onListenerConnected() {
-        if (!receiverRegistered) {
-            ContextCompat.registerReceiver(
-                this, fromRear,
-                IntentFilter().apply {
-                    addAction(RearActivity.ACTION_NOTIFICATIONS_SYNC)
-                    addAction(RearActivity.ACTION_OPEN_NOTIFICATION)
-                    addAction(RearActivity.ACTION_DISMISS_NOTIFICATION)
-                },
-                ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            receiverRegistered = true
-        }
-        // What is on the front already is not news (no wake, no first-arrival), but it is what the
-        // carousel should hold, and an alert-once update of it is not news either.
+        // What is on the front already is not news (no wake), but it is what the carousel should
+        // hold, and an alert-once update of it is not news either.
         runCatching { activeNotifications }.getOrNull()?.let { all ->
             seen.seed(all.map { it.key })
-            for (sbn in all) toNotice(sbn)?.let { book.accept(it, 0L) }
+            val now = android.os.SystemClock.elapsedRealtime()
+            for (sbn in all) toHeld(sbn)?.let { book.accept(it, now) }
         }
         sendActive()
     }
 
     override fun onListenerDisconnected() {
-        stopReceiving()
         // HyperOS can drop the binding with access still granted; ask for it back.
         runCatching { requestRebind(ComponentName(this, NotificationRelay::class.java)) }
     }
 
     override fun onDestroy() {
-        stopReceiving()
+        runCatching { unregisterReceiver(fromRear) }
         super.onDestroy()
-    }
-
-    private fun stopReceiving() {
-        if (receiverRegistered) runCatching { unregisterReceiver(fromRear) }
-        receiverRegistered = false
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -91,35 +95,60 @@ class NotificationRelay : NotificationListenerService() {
         val seenBefore = seen.see(sbn.key)
         val verdict = verdict(sbn, seenBefore)
         if (verdict == NotificationAlert.Verdict.DROP) return
-        val notice = toNotice(sbn) ?: return
-        if (!book.accept(notice, android.os.SystemClock.elapsedRealtime())) return
+        val held = toHeld(sbn) ?: return
+        if (!book.accept(held, android.os.SystemClock.elapsedRealtime())) return
 
         // The rear is lit for what would make the front alert; a quieter one waits in the world.
         if (verdict == NotificationAlert.Verdict.WAKE) {
             sendBroadcast(Intent(ACTION_WAKE_REAR).setPackage(packageName))
         }
-        sendBroadcast(
-            Intent(RearActivity.ACTION_NOTIFICATION).setPackage(packageName)
-                .putExtra(RearActivity.EXTRA_JSON, notice.toJson()),
-        )
+        val notice = NoticePrivacy.redact(held, lockedNow())
+        runCatching {
+            sendBroadcast(
+                Intent(RearActivity.ACTION_NOTIFICATION).setPackage(packageName)
+                    .putExtra(RearActivity.EXTRA_JSON, notice.toJson()),
+            )
+        }.onFailure { Log.w(TAG, "notice not sent: ${it.message}") }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         seen.forget(sbn.key)
         if (!book.remove(sbn.key)) return
-        sendBroadcast(
-            Intent(RearActivity.ACTION_NOTIFICATION_REMOVED).setPackage(packageName)
-                .putExtra(RearActivity.EXTRA_NOTIFICATION_KEY, sbn.key),
-        )
+        runCatching {
+            sendBroadcast(
+                Intent(RearActivity.ACTION_NOTIFICATION_REMOVED).setPackage(packageName)
+                    .putExtra(RearActivity.EXTRA_NOTIFICATION_KEY, sbn.key),
+            )
+        }
     }
 
-    /** Everything held that is still on the front; the page replaces what it knows with this. */
+    /**
+     * What the carousel can show of what is held, redacted for the lock state now. The page needs 8
+     * apps, so at most the newest [NoticeSelection.PER_APP] of the [NoticeSelection.APPS] newest
+     * apps go: 24 notices. A notice is at most ~3.1K chars (key 512, package 255, app 40, title 80,
+     * text 240, 8 lines of 240, icon path), so about 75K chars, ~150 KB in a parcel: well under
+     * the ~1 MB binder limit that `sendBroadcast` would otherwise throw on.
+     */
     private fun sendActive() {
         runCatching { activeNotifications }.getOrNull()?.let { all -> book.prune(all.map { it.key }.toSet()) }
-        sendBroadcast(
-            Intent(RearActivity.ACTION_NOTIFICATIONS_ACTIVE).setPackage(packageName)
-                .putExtra(RearActivity.EXTRA_JSON, Notice.listJson(book.all())),
-        )
+        val locked = lockedNow()
+        val notices = NoticeSelection.forCarousel(book.all().map { NoticePrivacy.redact(it, locked) })
+        runCatching {
+            sendBroadcast(
+                Intent(RearActivity.ACTION_NOTIFICATIONS_ACTIVE).setPackage(packageName)
+                    .putExtra(RearActivity.EXTRA_JSON, Notice.listJson(notices)),
+            )
+        }.onFailure { Log.w(TAG, "notice list not sent: ${it.message}") }
+    }
+
+    /**
+     * Locked when the keyguard is up, when it cannot be asked, or when the screen is off (the
+     * keyguard may engage a moment after, and the lock state is re-read on unlock regardless).
+     */
+    private fun lockedNow(): Boolean {
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
+        val interactive = getSystemService(PowerManager::class.java)?.isInteractive == true
+        return locked || !interactive
     }
 
     private fun verdict(sbn: StatusBarNotification, seenBefore: Boolean): NotificationAlert.Verdict {
@@ -138,49 +167,44 @@ class NotificationRelay : NotificationListenerService() {
     private fun isMedia(n: Notification) =
         n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category == Notification.CATEGORY_TRANSPORT
 
-    /** The notice for [sbn], or null when it is not news for the pet's world. */
-    private fun toNotice(sbn: StatusBarNotification): Notice? {
+    /**
+     * The notice for [sbn] in full, with what redaction needs later, or null when it is not news.
+     * "Nothing to say" counts the public version's words too: a notification with no text of its
+     * own but a public version is kept (and shows that text while locked), not dropped.
+     */
+    private fun toHeld(sbn: StatusBarNotification): Held? {
         val n = sbn.notification
-        if (sbn.key.length > Notice.MAX_KEY || !sbn.isClearable || isMedia(n)) return null
-        when (n.category) {
-            Notification.CATEGORY_SERVICE, Notification.CATEGORY_PROGRESS -> return null
-        }
+        if (sbn.key.length > Notice.MAX_KEY) return null
+        val relayable = NoticeFilter.relayable(
+            clearable = sbn.isClearable, ongoing = sbn.isOngoing, category = n.category, media = isMedia(n),
+        )
+        if (!relayable) return null
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val publicExtras = n.publicVersion?.extras
+        val publicTitle = publicExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val publicText = publicExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val show = NoticeFilter.show(
-            ongoing = sbn.isOngoing,
+            ongoing = false,
             groupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             pkg = sbn.packageName,
             ownPkg = packageName,
-            title = title,
-            text = text,
+            title = title.ifBlank { publicTitle },
+            text = text.ifBlank { publicText },
         )
         if (!show) return null
-
-        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
-        val content = NoticePrivacy.mayShowContent(locked, n.visibility)
-        val publicExtras = n.publicVersion?.extras
-        val (shownTitle, shownText, shownLines) = when {
-            content -> Triple(title, text, lines(n))
-            // Locked and not public: the app's own public text if it wrote one, else just the app.
-            publicExtras != null -> Triple(
-                publicExtras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-                publicExtras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
-                emptyList(),
-            )
-            else -> Triple("", "", emptyList())
-        }
         writeIconOnce(sbn.packageName)
-        return Notice.of(
+        val notice = Notice.of(
             key = sbn.key,
             pkg = sbn.packageName,
             app = appLabel(sbn.packageName),
-            title = shownTitle,
-            text = shownText,
-            lines = shownLines,
+            title = title,
+            text = text,
+            lines = lines(n),
             postedAt = sbn.postTime,
         )
+        return Held(notice, n.visibility, publicTitle, publicText)
     }
 
     /** InboxStyle lines, else a messaging conversation's latest messages, else the big text. */
@@ -223,6 +247,7 @@ class NotificationRelay : NotificationListenerService() {
     /** Taps open the notification's own content intent on the front display, if the key is one we hold. */
     private fun open(key: String) {
         if (!book.holds(key)) { Log.w(TAG, "open: unknown key ignored"); return }
+        if (!openThrottle.allow(key, android.os.SystemClock.elapsedRealtime())) { Log.w(TAG, "open: throttled"); return }
         val sbn = runCatching { activeNotifications }.getOrNull()?.firstOrNull { it.key == key }
         val intent: PendingIntent = sbn?.notification?.contentIntent ?: run { Log.w(TAG, "open: no content intent"); return }
         runCatching {
