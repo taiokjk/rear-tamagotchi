@@ -24,7 +24,7 @@ class RequestPolicyTest {
     @Test fun `lookalike hosts are blocked`() {
         assertEquals(Decision.BLOCK, RequestPolicy.decide("https://appassets.androidplatform.net.evil.com/a"))
         assertEquals(Decision.BLOCK, RequestPolicy.decide("https://evil.com/?h=appassets.androidplatform.net"))
-        assertEquals(Decision.BLOCK, RequestPolicy.decide("https://user@evil.com@script.google.com/"))
+        assertEquals(Decision.BLOCK, RequestPolicy.decide("https://script.google.com@evil.com/"))
     }
 
     @Test fun `garbage is blocked`() = assertEquals(Decision.BLOCK, RequestPolicy.decide("not a url"))

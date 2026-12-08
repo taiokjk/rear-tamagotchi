@@ -3,6 +3,7 @@ package lamginx.reartama.rear
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.os.SystemClock
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -28,6 +29,7 @@ class PetWebView(
     /** Called with the view that took this one's place after its renderer died. */
     var onReplaced: ((PetWebView) -> Unit)? = null
 
+    private val deaths = ArrayDeque<Long>()
     private var loaded = false
     private val pending = ArrayDeque<String>()
 
@@ -98,15 +100,28 @@ class PetWebView(
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             Log.w(TAG, "renderer gone (crashed=${detail.didCrash()}), rebuilding the view")
-            val parent = parent as? ViewGroup
-            val index = parent?.indexOfChild(this@PetWebView) ?: -1
-            parent?.removeView(this@PetWebView)
+            val parent = parent as? ViewGroup ?: return true
+            val index = parent.indexOfChild(this@PetWebView)
+            val now = SystemClock.elapsedRealtime()
+            deaths.removeAll { now - it > DEATH_WINDOW_MS }
+            deaths.addLast(now)
+            parent.removeView(this@PetWebView)
             destroy()
-            val fresh = PetWebView(context, geometry, bridge)
-            fresh.onPageLoaded = onPageLoaded
-            fresh.onReplaced = onReplaced
-            parent?.addView(fresh, if (index >= 0) index else parent.childCount, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            onReplaced?.invoke(fresh)
+            if (deaths.size > MAX_DEATHS) {
+                Log.e(TAG, "renderer died ${deaths.size} times within ${DEATH_WINDOW_MS / 1000}s, not rebuilding")
+                return true
+            }
+            val replaced = onReplaced
+            val loadedCb = onPageLoaded
+            val sharedDeaths = deaths
+            parent.postDelayed({
+                val fresh = PetWebView(context, geometry, bridge)
+                fresh.deaths.addAll(sharedDeaths)
+                fresh.onPageLoaded = loadedCb
+                fresh.onReplaced = replaced
+                parent.addView(fresh, minOf(index.coerceAtLeast(0), parent.childCount), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                replaced?.invoke(fresh)
+            }, REBUILD_DELAY_MS)
             return true
         }
     }
@@ -119,6 +134,9 @@ class PetWebView(
 
     companion object {
         private const val TAG = "ReartamaPetWebView"
+        private const val REBUILD_DELAY_MS = 1_000L
+        private const val DEATH_WINDOW_MS = 60_000L
+        private const val MAX_DEATHS = 3
         const val START_URL = "${RequestPolicy.ASSET_ORIGIN}/assets/tamaweb/index.html"
     }
 }

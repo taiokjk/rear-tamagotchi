@@ -70,8 +70,10 @@ class RearActivity : Activity() {
             val lit = getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.state == Display.STATE_ON
             if (lit == rearLit) return
             rearLit = lit
-            // Tell the service the window let the display go on purpose, so the watchdog stands down.
-            sendBroadcast(Intent(ACTION_DOZING).setPackage(packageName).putExtra(EXTRA_DOZING, !lit))
+            // Dozing means dark ON PURPOSE (the double-tap sleep), sent from beginDim/endDim. A
+            // display that merely went off (the front was locked) must not announce it, or the
+            // service would skip relighting the pet; a lit display always clears it.
+            DozingSignal.onDisplayChange(lit)?.let(::sendDozing)
             syncRunning()
         }
     }
@@ -122,6 +124,10 @@ class RearActivity : Activity() {
         )
         receiverRegistered = true
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, null)
+    }
+
+    private fun sendDozing(dozing: Boolean) {
+        sendBroadcast(Intent(ACTION_DOZING).setPackage(packageName).putExtra(EXTRA_DOZING, dozing))
     }
 
     private fun installWeb(view: PetWebView) {
@@ -241,6 +247,7 @@ class RearActivity : Activity() {
     private fun beginDim() {
         if (!sleepStage.doubleTap(SystemClock.uptimeMillis())) return
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        sendDozing(true)
         val v = veil ?: View(this).apply {
             setBackgroundColor(Color.BLACK)
             alpha = 0f
@@ -254,6 +261,7 @@ class RearActivity : Activity() {
 
     private fun endDim() {
         sleepStage.reset()
+        sendDozing(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         veil?.let { v ->
             v.animate().cancel()
