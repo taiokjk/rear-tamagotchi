@@ -32,12 +32,20 @@ class PhoneBridge(private val context: Context, private val geometry: RearGeomet
 
     @JavascriptInterface
     fun openNotification(key: String) {
-        Log.i(TAG, "openNotification (wired in a later task)")
+        relayAction(RearActivity.ACTION_OPEN_NOTIFICATION, key)
     }
 
     @JavascriptInterface
     fun dismissNotification(key: String) {
-        Log.i(TAG, "dismissNotification (wired in a later task)")
+        relayAction(RearActivity.ACTION_DISMISS_NOTIFICATION, key)
+    }
+
+    /** The key is the page's word only: the relay acts on it only if it holds that key. */
+    private fun relayAction(action: String, key: String?) {
+        if (key.isNullOrEmpty() || key.length > MAX_KEY) return
+        context.sendBroadcast(
+            Intent(action).setPackage(context.packageName).putExtra(RearActivity.EXTRA_NOTIFICATION_KEY, key),
+        )
     }
 
     @JavascriptInterface
@@ -63,6 +71,7 @@ class PhoneBridge(private val context: Context, private val geometry: RearGeomet
 
     companion object {
         private const val TAG = "ReartamaPhoneBridge"
+        private const val MAX_KEY = 512
 
         /** The strip along the bottom edge the system keeps for its own gestures. */
         const val BOTTOM_BLOCKED_PX = 93

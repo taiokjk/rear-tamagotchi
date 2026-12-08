@@ -21,6 +21,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import kotlinx.serialization.json.JsonPrimitive
 import lamginx.reartama.Panel
 
 /**
@@ -67,6 +68,12 @@ class RearActivity : Activity() {
                 ACTION_WEATHER -> {
                     latestWeatherJson = intent.getStringExtra(EXTRA_WEATHER_JSON)
                     phoneState.setWeather(latestWeatherJson)
+                }
+                // The relay's JSON is an object or array literal, so it is a valid JS expression as it is.
+                ACTION_NOTIFICATION -> intent.getStringExtra(EXTRA_JSON)?.let { web?.push("onNotice($it)") }
+                ACTION_NOTIFICATIONS_ACTIVE -> intent.getStringExtra(EXTRA_JSON)?.let { web?.push("onNoticesActive($it)") }
+                ACTION_NOTIFICATION_REMOVED -> intent.getStringExtra(EXTRA_NOTIFICATION_KEY)?.let {
+                    web?.push("onNoticeRemoved(${JsonPrimitive(it)})")
                 }
             }
         }
@@ -133,7 +140,10 @@ class RearActivity : Activity() {
         // service never broadcasts to it; the app sends ACTION_FINISH itself (ShizukuBridge.hide).
         registerReceiver(
             receiver,
-            IntentFilter().apply { addAction(ACTION_FINISH); addAction(ACTION_WEATHER) },
+            IntentFilter().apply {
+                addAction(ACTION_FINISH); addAction(ACTION_WEATHER)
+                addAction(ACTION_NOTIFICATION); addAction(ACTION_NOTIFICATION_REMOVED); addAction(ACTION_NOTIFICATIONS_ACTIVE)
+            },
             Context.RECEIVER_NOT_EXPORTED,
         )
         receiverRegistered = true
@@ -157,6 +167,8 @@ class RearActivity : Activity() {
             sendBroadcast(Intent(ACTION_WEATHER_REQUEST).setPackage(packageName))
             // A push can be lost (before load, or with a renderer that died): send it all again.
             phoneState.resend()
+            // The relay answers with everything it holds: a push before this page existed is lost.
+            sendBroadcast(Intent(ACTION_NOTIFICATIONS_SYNC).setPackage(packageName))
         }
         if (!running) { view.onPause(); view.pauseTimers() }
     }
@@ -390,6 +402,27 @@ class RearActivity : Activity() {
         /** App to window: the latest weather reading, extra [EXTRA_WEATHER_JSON]. Package-scoped. */
         const val ACTION_WEATHER = "lamginx.reartama.WEATHER"
         const val EXTRA_WEATHER_JSON = "json"
+
+        /** Relay to window: a notice (extra [EXTRA_JSON], one notice object). Package-scoped. */
+        const val ACTION_NOTIFICATION = "lamginx.reartama.NOTIFICATION"
+
+        /** Relay to window: a notice left the front (extra [EXTRA_NOTIFICATION_KEY]). */
+        const val ACTION_NOTIFICATION_REMOVED = "lamginx.reartama.NOTIFICATION_REMOVED"
+
+        /** Relay to window: all notices held, [EXTRA_JSON] an array; the answer to a sync. */
+        const val ACTION_NOTIFICATIONS_ACTIVE = "lamginx.reartama.NOTIFICATIONS_ACTIVE"
+
+        /** Window to relay: send everything held again. */
+        const val ACTION_NOTIFICATIONS_SYNC = "lamginx.reartama.NOTIFICATIONS_SYNC"
+
+        /** Window to relay: open the notice with this key on the front. */
+        const val ACTION_OPEN_NOTIFICATION = "lamginx.reartama.OPEN_NOTIFICATION"
+
+        /** Window to relay: dismiss the notice with this key. */
+        const val ACTION_DISMISS_NOTIFICATION = "lamginx.reartama.DISMISS_NOTIFICATION"
+
+        const val EXTRA_JSON = "json"
+        const val EXTRA_NOTIFICATION_KEY = "key"
 
         /** Window to app: it let its display go (true) or took it back (false). Extra [EXTRA_DOZING]. */
         const val ACTION_DOZING = "lamginx.reartama.DOZING"

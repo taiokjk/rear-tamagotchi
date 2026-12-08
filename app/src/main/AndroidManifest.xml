@@ -61,6 +61,17 @@
                 android:value="Continuously drives an always-on virtual pet on the secondary rear display" />
         </service>
 
+        <!-- Notification access is granted by the user in Settings (Setup's checklist). -->
+        <service
+            android:name=".service.NotificationRelay"
+            android:exported="true"
+            android:label="${appLabel}"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".service.BootReceiver"
             android:exported="true">

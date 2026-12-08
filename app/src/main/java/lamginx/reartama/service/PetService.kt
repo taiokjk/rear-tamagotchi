@@ -96,6 +96,9 @@ class PetService : Service() {
                     scope.launch { safely("stranded") { if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back") } }
                 }
                 RearActivity.ACTION_WEATHER_REQUEST -> sendLatestWeather()
+                NotificationRelay.ACTION_WAKE_REAR -> {
+                    scope.launch { safely("notification wake") { bridge.wakeOwn() } }
+                }
                 RearActivity.ACTION_DOZING -> {
                     dozing = intent.getBooleanExtra(RearActivity.EXTRA_DOZING, false)
                     bridge.setDozing(dozing)
@@ -126,6 +129,7 @@ class PetService : Service() {
             addAction(RearActivity.ACTION_STRANDED)
             addAction(RearActivity.ACTION_DOZING)
             addAction(RearActivity.ACTION_WEATHER_REQUEST)
+            addAction(NotificationRelay.ACTION_WAKE_REAR)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         val api = WeatherApi(OkHttpClient())
