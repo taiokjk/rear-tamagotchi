@@ -258,6 +258,17 @@ class RearActivity : Activity() {
         /** Window to app: this window is on the wrong display and wants moving back (Task 3's service handles it). */
         const val ACTION_STRANDED = "lamginx.reartama.STRANDED"
 
+        /** Window to app: the scene's camera was tapped; PetService opens the camera on the rear. */
+        const val ACTION_OPEN_CAMERA = "lamginx.reartama.OPEN_CAMERA"
+
+        /** App to window: the latest weather reading, extra [EXTRA_WEATHER_JSON]. Package-scoped. */
+        const val ACTION_WEATHER = "lamginx.reartama.WEATHER"
+        const val EXTRA_WEATHER_JSON = "json"
+
+        /** Window to app: it let its display go (true) or took it back (false). Extra [EXTRA_DOZING]. */
+        const val ACTION_DOZING = "lamginx.reartama.DOZING"
+        const val EXTRA_DOZING = "dozing"
+
         /** The payload placed with the start (`am start --es state <payload>`); opaque to the shell. */
         const val EXTRA_PAYLOAD = "state"
 

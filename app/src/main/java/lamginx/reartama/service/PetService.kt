@@ -1,0 +1,279 @@
+package lamginx.reartama.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
+import android.view.Display
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import lamginx.reartama.Panel
+import lamginx.reartama.R
+import lamginx.reartama.data.ConfigStore
+import lamginx.reartama.data.WeatherApi
+import lamginx.reartama.data.WeatherReading
+import lamginx.reartama.rear.RearActivity
+import lamginx.reartama.rear.ShizukuBridge
+import lamginx.reartama.ui.MainActivity
+import okhttp3.OkHttpClient
+
+/**
+ * Keeps the pet on the rear display. A foreground service whose whole job is supervision: it
+ * binds the shell service through Shizuku, places the window, and puts it back when it dies, is
+ * pushed onto the front display, or the phone locks. It owns the weather clock and relays
+ * readings to the window (a separate process) by package-scoped broadcast.
+ *
+ * Everything that places goes through [supervise]/[place], so there is one path, not several
+ * that could disagree.
+ */
+class PetService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var bridge: ShizukuBridge
+    private lateinit var displays: DisplayManager
+    private var weather: WeatherPoll? = null
+
+    private var watchdogState: Watchdog.State? = null
+
+    /** The window said it let its display go on purpose (double-tap dim). */
+    @Volatile private var dozing = false
+    private var panelPower = PanelPower(on = false)
+    @Volatile private var rearWentOffAt = 0L
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+
+        // Fires on every property change (brightness ramps, 120 to 60 Hz), so only a real
+        // power transition is acted on (PanelPower).
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Panel.DISPLAY_ID) return
+            when (panelPower.see(panelOn())) {
+                PanelPower.Change.WENT_DARK -> {
+                    rearWentOffAt = SystemClock.elapsedRealtime()
+                    PanelAwake.setDozing(true)
+                }
+                PanelPower.Change.WOKE -> {
+                    // A lit display is proof any sleep is over, whoever ended it; cleared here
+                    // because a window that died while dozing can no longer say so itself.
+                    dozing = false
+                    bridge.setDozing(false)
+                    PanelAwake.setDozing(false)
+                    scope.launch { safely("wake supervise") { supervise() } }
+                }
+                PanelPower.Change.NONE -> Unit
+            }
+        }
+    }
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                RearActivity.ACTION_OPEN_CAMERA -> {
+                    // Not a placement problem, so it skips supervision: second-guessing the
+                    // window's position as the camera is about to cover it would fight it.
+                    scope.launch { safely("open camera") { bridge.openCamera() } }
+                }
+                RearActivity.ACTION_STRANDED -> {
+                    scope.launch { safely("stranded") { if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back") } }
+                }
+                RearActivity.ACTION_DOZING -> {
+                    dozing = intent.getBooleanExtra(RearActivity.EXTRA_DOZING, false)
+                    bridge.setDozing(dozing)
+                    PanelAwake.setDozing(dozing)
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    relightAfterLock()
+                    scope.launch { safely("lock supervise") { supervise() } }
+                }
+                else -> scope.launch { safely("screen supervise") { supervise(afterUnlock = intent?.action == Intent.ACTION_USER_PRESENT) } }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        bridge = ShizukuBridge(applicationContext)
+        displays = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        panelPower = PanelPower(on = panelOn())
+        displays.registerDisplayListener(displayListener, null)
+
+        ContextCompat.registerReceiver(this, receiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(RearActivity.ACTION_OPEN_CAMERA)
+            addAction(RearActivity.ACTION_STRANDED)
+            addAction(RearActivity.ACTION_DOZING)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        val api = WeatherApi(OkHttpClient())
+        val poll = WeatherPoll(
+            fetch = { api.current(it.latitude, it.longitude, it.label, System.currentTimeMillis()) },
+            fix = deviceFix(this),
+            geocode = { api.geocode(it)?.let { p -> WeatherPoll.Target(p.latitude, p.longitude, p.label) } },
+            configNow = { ConfigStore.load(this) },
+            onReading = ::sendWeather,
+        ).also { weather = it }
+        scope.launch { poll.run() }
+
+        // Supervision runs the moment the shell service connects: a null isAlive() is not an answer.
+        bridge.onConnected = { scope.launch { safely("connected supervise") { supervise() } } }
+        bridge.onCameraClosed = { scope.launch { safely("camera closed") { bridge.ensureOnRear() } } }
+
+        scope.launch {
+            while (isActive) {
+                delay(WATCHDOG_INTERVAL_MS)
+                safely("watchdog") { supervise() }
+            }
+        }
+    }
+
+    /** Places the window. [light]: somebody asked (the rear is lit); false is a recovery. */
+    private fun place(light: Boolean) {
+        val id = bridge.rearDisplayId()
+        if (id < 0) { Log.w(TAG, "no rear display on this phone"); return }
+        bridge.place(PAYLOAD, id, light)
+        scope.launch { delay(PLACED_SETTLE_MS); sendLatestWeather() }
+    }
+
+    /** The one supervision pass: is the window up, and on the rear? */
+    private fun supervise(afterUnlock: Boolean = false) {
+        val decision = Watchdog.decide(watchdogState, bridge.isAlive(), dozing)
+        watchdogState = decision.state
+        if (decision.isNewState) {
+            Log.i(TAG, when (decision.state) {
+                Watchdog.State.DEAD -> "pet window not present, re-placing"
+                Watchdog.State.DOZING -> "window asleep on purpose, watchdog standing down"
+                Watchdog.State.ALIVE -> "pet window confirmed alive"
+                Watchdog.State.UNKNOWN -> "not bound to the shell yet, asking again once it connects"
+            })
+        }
+        if (decision.shouldRespawn) {
+            // light = false: a recovery. The rear is lit afterwards only if it was lit before.
+            place(light = false)
+        }
+        if (decision.state == Watchdog.State.ALIVE || afterUnlock) {
+            if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back")
+        }
+    }
+
+    /**
+     * Locking the front also sleeps the rear. The pet is meant to stay up, so light it again a
+     * moment later, but only if it went dark with the front and was not asleep on purpose,
+     * both read now, before the sleep changes them.
+     */
+    private fun relightAfterLock() {
+        val lockedAt = SystemClock.elapsedRealtime()
+        val dozingAtLock = dozing
+        scope.launch {
+            delay(RELIGHT_AFTER_LOCK_MS)
+            val together = kotlin.math.abs(rearWentOffAt - lockedAt) <= WENT_DARK_TOGETHER_MS
+            if (LockRelight.relight(together, dozingAtLock)) {
+                Log.i(TAG, "front locked and took the rear with it, lighting it again")
+                safely("relight") { bridge.wakeOwn() }
+            }
+        }
+    }
+
+    private fun sendWeather(reading: WeatherReading) {
+        sendBroadcast(
+            Intent(RearActivity.ACTION_WEATHER)
+                .setPackage(packageName)
+                .putExtra(RearActivity.EXTRA_WEATHER_JSON, reading.toJson()),
+        )
+    }
+
+    private fun sendLatestWeather() { WeatherPoll.latest?.let(::sendWeather) }
+
+    private inline fun safely(what: String, block: () -> Unit) {
+        try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.e(TAG, "$what failed", e) }
+    }
+
+    private fun panelOn(): Boolean = displays.getDisplay(Panel.DISPLAY_ID)?.state == Display.STATE_ON
+
+    private fun notification(): Notification {
+        val mgr = getSystemService(NotificationManager::class.java)
+        mgr.createNotificationChannel(NotificationChannel(CHANNEL, "Rear Tamagotchi", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("Rear Tamagotchi")
+            .setContentText("Your pet is on the back")
+            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+    }
+
+    // The process can be taken by "close all"; asking for the service back costs nothing.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        runCatching { restart(this) }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // The one first placement: lit when asked for ("Show on back"), a quiet recovery when
+        // the system or the boot receiver brought the service back.
+        val asked = intent?.action == ACTION_SHOW
+        scope.launch { safely("placement") { place(light = asked) } }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        bridge.onConnected = {}
+        bridge.onCameraClosed = {}
+        displays.unregisterDisplayListener(displayListener)
+        runCatching { unregisterReceiver(receiver) }
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "ReartamaPet"
+        private const val CHANNEL = "pet"
+        /** Opaque to the shell; the window gets its config from ConfigStore and weather by broadcast. */
+        private const val PAYLOAD = "{}"
+        private const val NOTIFICATION_ID = 1
+        private const val WATCHDOG_INTERVAL_MS = 10_000L
+        /** Past HyperOS's own sleep of the rear after the power button. */
+        private const val RELIGHT_AFTER_LOCK_MS = 700L
+        private const val WENT_DARK_TOGETHER_MS = 1_500L
+        /** Long enough for a fresh window to have registered its weather receiver. */
+        private const val PLACED_SETTLE_MS = 1_500L
+        const val ACTION_SHOW = "lamginx.reartama.SHOW"
+
+        /** Starts (or re-places) the pet, lit: somebody asked. */
+        fun start(c: Context) {
+            c.startForegroundService(Intent(c, PetService::class.java).setAction(ACTION_SHOW))
+        }
+
+        /** Starts it without lighting the rear: boot and task removal. */
+        fun restart(c: Context) {
+            c.startForegroundService(Intent(c, PetService::class.java))
+        }
+    }
+}

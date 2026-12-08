@@ -1,7 +1,9 @@
 package lamginx.reartama.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
@@ -23,6 +25,8 @@ import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.PetConfig
 import lamginx.reartama.data.TemperatureUnit
 import lamginx.reartama.rear.ShizukuBridge
+import lamginx.reartama.service.PetService
+import lamginx.reartama.service.WeatherPoll
 import kotlin.concurrent.thread
 
 /** The front-screen setup app: permission rows, then the few choices the pet needs. */
@@ -31,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var config: PetConfig
     private lateinit var bridge: ShizukuBridge
+    private var locationAsked = false
     private var shizuku = ShizukuBridge.Status(running = false, granted = false, rearDisplayId = -1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +54,19 @@ class MainActivity : Activity() {
         render()
     }
 
+    /** With no city typed the weather comes from the phone's coarse location, so ask for it. */
+    private fun askForLocationIfNeeded() {
+        if (!config.weatherCity.isNullOrBlank() || locationAsked) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) return
+        locationAsked = true
+        requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_LOCATION)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_LOCATION) WeatherPoll.nudge()
+    }
+
     private fun render() {
         content.removeAllViews()
         content.addView(text("Rear Tamagotchi", 24f, bold = true))
@@ -64,6 +82,7 @@ class MainActivity : Activity() {
         }
 
         shizuku = bridge.status()
+        askForLocationIfNeeded()
         Setup.steps(this).forEach { content.addView(stepRow(it)) }
 
         content.addView(text("Weather city", 16f, bold = true).apply { setPadding(0, dp(24), 0, 0) })
@@ -114,6 +133,17 @@ class MainActivity : Activity() {
                         thread { bridge.setRearBrightness(level) }
                     }
                 })
+            },
+        )
+
+        content.addView(
+            Button(this).apply {
+                this.text = "Show on back"
+                isEnabled = shizuku.ready
+                setOnClickListener {
+                    PetService.start(applicationContext)
+                    WeatherPoll.nudge()
+                }
             },
         )
 
@@ -197,4 +227,8 @@ class MainActivity : Activity() {
         }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val REQUEST_LOCATION = 4118
+    }
 }
