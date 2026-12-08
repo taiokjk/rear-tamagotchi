@@ -73,3 +73,26 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.13")
     testImplementation("androidx.test:core:1.5.0")
 }
+
+val tamawebOut = layout.buildDirectory.dir("generated/tamaweb/assets")
+
+val syncTamaweb by tasks.registering(Sync::class) {
+    from(rootProject.file("Tamaweb")) {
+        exclude(
+            "blog/**", "creator/**", "growth-chart/**", "scripts/**", ".github/**", ".vscode/**",
+            ".git*", "*.pdn", "service-worker.js", "manifest.webmanifest", "googlef*.html",
+            "android-icon-*", "apple-icon*", "ms-icon-*", "favicon*", "maskable_icon_*",
+            "splash-*", "browserconfig.xml",
+        )
+        into("tamaweb")
+    }
+    from(rootProject.file("web/phone")) { into("phone") }
+    into(tamawebOut)
+    doLast {
+        val index = tamawebOut.get().file("tamaweb/index.html").asFile
+        index.writeText(TamawebIndexPatch.patch(index.readText()))
+    }
+}
+
+android.sourceSets.getByName("main").assets.srcDir(tamawebOut)
+tasks.named("preBuild") { dependsOn(syncTamaweb) }

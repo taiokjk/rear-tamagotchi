@@ -1,0 +1,1 @@
+window.PhoneWorld = window.PhoneWorld || {};

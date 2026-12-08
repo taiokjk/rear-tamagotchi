@@ -1,0 +1,44 @@
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TamawebIndexPatchTest {
+    private val input = File(System.getProperty("tamaweb.index")).readText()
+    private val output by lazy { TamawebIndexPatch.patch(input) }
+
+    @Test
+    fun `strips trackers`() {
+        listOf("googletagmanager", "sentry-cdn", "Sentry.init", "rudderanalytics.load", "manifest.webmanifest")
+            .forEach { assertTrue("still contains $it", !output.contains(it)) }
+    }
+
+    @Test
+    fun `injects our layer in order`() {
+        val boot = output.indexOf("<script src=\"../phone/boot.js\">")
+        assertTrue(boot >= 0)
+        assertTrue(boot < output.indexOf("<script src=\"resources/"))
+        val styles = output.indexOf("href=\"styles.css\"")
+        val rear = output.indexOf("<link rel=\"stylesheet\" href=\"../phone/rear.css\">")
+        assertTrue(styles in 0 until rear)
+        var last = output.indexOf("<script src=\"src/Main.js\">")
+        assertTrue(last >= 0)
+        for (name in TamawebIndexPatch.PHONE_SCRIPTS) {
+            val at = output.indexOf("<script src=\"../phone/$name\">")
+            assertTrue("$name missing or out of order", at > last)
+            last = at
+        }
+        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS.last() == "phone-world.js")
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `fails loudly on drift`() {
+        TamawebIndexPatch.patch("<html></html>")
+    }
+
+    @Test
+    fun `keeps the game`() {
+        val scripts = Regex("<script[^>]*src=\"(src/[^\"]+)\"").findAll(input).map { it.groupValues[1] }.toList()
+        assertTrue(scripts.isNotEmpty())
+        scripts.forEach { assertTrue("lost $it", output.contains("src=\"$it\"")) }
+    }
+}
