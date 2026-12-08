@@ -2,8 +2,10 @@ package lamginx.reartama.rear
 
 import android.content.Context
 import android.media.AudioManager
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebStorage
@@ -15,6 +17,7 @@ import lamginx.reartama.BuildConfig
  * but the activity is exported, so nothing here trusts its arguments beyond logging them.
  */
 class PhoneBridge(private val context: Context, private val geometry: RearGeometry) {
+    private val cameraThrottle = CameraThrottle()
     private val backup = SaveBackup(File(context.filesDir, "backup"))
 
     @JavascriptInterface
@@ -22,7 +25,9 @@ class PhoneBridge(private val context: Context, private val geometry: RearGeomet
 
     @JavascriptInterface
     fun openCamera() {
-        Log.i(TAG, "openCamera (wired in a later task)")
+        if (!cameraThrottle.allow(SystemClock.elapsedRealtime())) return
+        // PetService owns the Shizuku bridge and opens the camera app on the rear display.
+        context.sendBroadcast(Intent(RearActivity.ACTION_OPEN_CAMERA).setPackage(context.packageName))
     }
 
     @JavascriptInterface
