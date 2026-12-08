@@ -1,0 +1,23 @@
+package lamginx.reartama.data
+
+import android.content.Context
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Persists [PetConfig] as one JSON blob; unreadable or missing data falls back to defaults. */
+object ConfigStore {
+    private const val PREFS = "pet_config"
+    private const val KEY = "config"
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun load(context: Context): PetConfig {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+            ?: return PetConfig()
+        return runCatching { json.decodeFromString<PetConfig>(raw) }.getOrDefault(PetConfig())
+    }
+
+    fun save(context: Context, config: PetConfig) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, json.encodeToString(config)).apply()
+    }
+}
