@@ -24,3 +24,32 @@ window.REAR_FETCH_ALLOWLIST = ['https://script.google.com'];
     // Tamaweb's handleServiceWorker returns early when there is no serviceWorker.
     Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
 })();
+
+// Restore the pet from the app-side backup whenever WebView storage has no pet (first run
+// after a wipe or a rebuilt renderer). localStorage is written synchronously so the game's
+// own fallback load finds it even if it starts before IndexedDB is restored; then IndexedDB
+// is filled and the page reloads once. A reset leaves a `reset` marker so it is not undone.
+(() => {
+    try {
+        if (!window.AndroidPhone || typeof window.AndroidPhone.loadBackup !== 'function') return;
+        if (window.localStorage.getItem('pet') !== null) return;
+        const raw = window.AndroidPhone.loadBackup();
+        if (!raw) return;
+        const snap = JSON.parse(raw);
+        if (!snap || snap.v !== 1 || snap.reset || !snap.local || snap.local.pet == null) return;
+        for (const [k, v] of Object.entries(snap.local)) {
+            if (typeof v === 'string') window.localStorage.setItem(k, v);
+        }
+        const idb = snap.idb && typeof snap.idb === 'object' ? snap.idb : {};
+        const finish = () => location.reload();
+        const s = document.createElement('script');
+        s.src = 'src/libs/idb-keyval.js';
+        s.onload = () => {
+            Promise.resolve(window.idbKeyval.setMany(Object.entries(idb))).then(finish, finish);
+        };
+        s.onerror = finish;
+        document.head.appendChild(s);
+    } catch (e) {
+        console.warn('restore failed', e);
+    }
+})();

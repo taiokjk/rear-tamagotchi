@@ -26,3 +26,7 @@ The `Tamaweb/` submodule is never edited. `app/build.gradle.kts` task `syncTamaw
 - `no-telemetry.js` (first of `PHONE_SCRIPTS`) no-ops `App.sendAnalytics`, `App.sendErrorLog`,
   `App.sendFeedback`.
 - A buildSrc test fails if the patched `index.html` has any http(s) URL in `src`/`href`.
+
+## Save backup (Task 7)
+- `boot.js` restores the pet from `AndroidPhone.loadBackup()` whenever `localStorage.pet` is missing (every page load, not only the first), then reloads once. A `reset` marker is never restored.
+- `backup.js` (after `geometry.js`) saves every 5 min and when hidden; it wraps `Storage.removeItem('pet')`/`clear()` to leave a reset marker so a deliberate reset sticks.

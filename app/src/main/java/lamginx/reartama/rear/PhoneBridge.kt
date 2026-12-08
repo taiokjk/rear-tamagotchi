@@ -2,14 +2,20 @@ package lamginx.reartama.rear
 
 import android.content.Context
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.WebStorage
+import java.io.File
+import lamginx.reartama.BuildConfig
 
 /**
  * The JS interface `AndroidPhone`: what the pet's world asks of the phone. The page is our own,
  * but the activity is exported, so nothing here trusts its arguments beyond logging them.
  */
 class PhoneBridge(private val context: Context, private val geometry: RearGeometry) {
+    private val backup = SaveBackup(File(context.filesDir, "backup"))
 
     @JavascriptInterface
     fun geometry(): String = geometryJson(geometry)
@@ -31,11 +37,18 @@ class PhoneBridge(private val context: Context, private val geometry: RearGeomet
 
     @JavascriptInterface
     fun saveBackup(json: String) {
-        // Until the backup task: nothing is kept.
+        backup.write(json)
     }
 
     @JavascriptInterface
-    fun loadBackup(): String = ""
+    fun loadBackup(): String = backup.read() ?: ""
+
+    /** Debug builds only: drops WebView storage so the restore path can be exercised. */
+    @JavascriptInterface
+    fun debugWipeStorage() {
+        if (!BuildConfig.DEBUG) return
+        Handler(Looper.getMainLooper()).post { WebStorage.getInstance().deleteAllData() }
+    }
 
     @JavascriptInterface
     fun ringerSilent(): Boolean {
