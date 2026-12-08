@@ -4,12 +4,13 @@ package lamginx.reartama.rear
 object DozingSignal {
     /**
      * What a rear display change says about dozing: dark while the double-tap sleep is dimming
-     * is on purpose (true); a lit display always clears it (false); dark otherwise says nothing
-     * (null), because it may only be the front's lock taking the rear with it.
+     * is on purpose (true), and that darkening consumes the dim ([DoubleTapSleep.wentOff]) so it
+     * cannot colour a later, unrelated darkening; a lit display always clears it (false); dark
+     * otherwise says nothing (null), because it may only be the front's lock taking the rear.
      */
-    fun onDisplayChange(lit: Boolean, dimming: Boolean): Boolean? = when {
+    fun onDisplayChange(lit: Boolean, stage: DoubleTapSleep): Boolean? = when {
         lit -> false
-        dimming -> true
+        stage.dimming -> { stage.wentOff(); true }
         else -> null
     }
 }

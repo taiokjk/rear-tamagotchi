@@ -46,6 +46,7 @@ class RearActivity : Activity() {
     private var web: PetWebView? = null
     private var started = false
     private var rearLit = true
+    private var darkAfterDim = false
     private var running = true
 
     /** The latest weather JSON from PetService, for the scene to take (pushed to the page in a later task). */
@@ -70,10 +71,14 @@ class RearActivity : Activity() {
             val lit = getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.state == Display.STATE_ON
             if (lit == rearLit) return
             rearLit = lit
-            // Dozing means dark ON PURPOSE (the double-tap sleep), sent from beginDim/endDim. A
-            // display that merely went off (the front was locked) must not announce it, or the
-            // service would skip relighting the pet; a lit display always clears it.
-            DozingSignal.onDisplayChange(lit, sleepStage.dimming)?.let(::sendDozing)
+            // Dozing means dark ON PURPOSE (the double-tap sleep). It is decided here, from the
+            // dim in progress, which the darkening consumes (DozingSignal), so a dim can never
+            // leak into a later front lock; a display that merely went off says nothing, and a
+            // lit one clears it.
+            val wasDimming = sleepStage.dimming
+            DozingSignal.onDisplayChange(lit, sleepStage)?.let(::sendDozing)
+            if (wasDimming && !lit) darkAfterDim = true
+            if (lit && darkAfterDim) { darkAfterDim = false; restoreAfterDarkDim() }
             syncRunning()
         }
     }
@@ -256,6 +261,16 @@ class RearActivity : Activity() {
         v.animate().cancel()
         v.animate().alpha(DoubleTapSleep.VEIL_ALPHA).setDuration(DoubleTapSleep.VEIL_IN_MS).start()
         Log.i(TAG, "double tap: dimmed and let go — HyperOS powers the display down on its rear timeout")
+    }
+
+    /** The rear woke after going dark under a dim: the dim is spent, so the veil goes and the hold returns. */
+    private fun restoreAfterDarkDim() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        veil?.let { v ->
+            v.animate().cancel()
+            v.alpha = 0f
+            (v.parent as? ViewGroup)?.removeView(v)
+        }
     }
 
     private fun endDim() {
