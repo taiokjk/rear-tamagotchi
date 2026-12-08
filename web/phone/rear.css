@@ -134,7 +134,8 @@ body { position: relative; }
 }
 
 /* Minigames pin their own full-height layer to the bottom of the game screen. */
-.screen-wrapper > * > [style*="position: absolute"][style*="top: 0"] {
+.screen-wrapper > * > [style^="position: absolute; top: 0;"],
+.screen-wrapper > * > [style^="position:absolute;top:0;"] {
     height: var(--rear-usable);
     max-height: var(--rear-usable);
 }
