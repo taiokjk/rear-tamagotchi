@@ -19,7 +19,7 @@
 - Foreground service type `specialUse`, never `dataSync`.
 - WebView origin is fixed forever: `https://appassets.androidplatform.net/assets/tamaweb/index.html`.
 - Tamaweb (`Tamaweb/` submodule) is never edited in place. Unavoidable patches are applied at build time and listed in `web/PATCHES.md`.
-- No request leaves the WebView except to `appassets.androidplatform.net`; Tamaweb's gtag, Sentry and RudderStack are stripped.
+- No request leaves the WebView except to `appassets.androidplatform.net` and `script.google.com` (Tamaweb's online pet features, Ruling 7); Tamaweb's gtag, Sentry, RudderStack and its Google-Forms analytics/error/feedback calls are blocked.
 - The only network hosts the app uses: `api.open-meteo.com`, `geocoding-api.open-meteo.com`.
 - Nothing interactive in the rear's bottom 93 px.
 - Notification tap window 8 s; carousel 8 slots, one per app, count badge, oldest evicted.
