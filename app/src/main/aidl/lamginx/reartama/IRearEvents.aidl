@@ -7,6 +7,4 @@ package lamginx.reartama;
 oneway interface IRearEvents {
     // The camera opened from the scene is gone and the pet's window is back on top.
     void onCameraClosed() = 1;
-    // Something covers the pet's window on the rear (true) or no longer does (false).
-    void onPanelCovered(boolean covered) = 2;
 }

@@ -62,7 +62,7 @@ foreground service with a watchdog.
 `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` (status props), `ACCESS_COARSE_LOCATION`
 (weather per city, read in the foreground only), `POST_NOTIFICATIONS` and
 `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` (keep-alive), `RECEIVE_BOOT_COMPLETED`,
-`WAKE_LOCK`, plus notification-listener access you grant in Settings.
+plus notification-listener access you grant in Settings.
 
 ## Network hosts
 

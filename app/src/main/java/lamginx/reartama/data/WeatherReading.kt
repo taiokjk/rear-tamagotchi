@@ -37,19 +37,18 @@ data class WeatherReading(
     }
 }
 
-/** WMO weather code → the word the line shows, the icon it draws, and what Auto paints. */
-enum class Condition(val word: String, val iconName: String, val glass: String) {
-    CLEAR_DAY("Clear", "SUN", "off"),
-    CLEAR_NIGHT("Clear", "MOON", "off"),
-    PARTLY("Partly cloudy", "PARTLY", "off"),
-    OVERCAST("Overcast", "CLOUD", "off"),
-    FOG("Fog", "FOG", "off"),
-    DRIZZLE("Drizzle", "RAIN", "rain"),
-    RAIN("Rain", "RAIN", "rain"),
-    SHOWERS("Showers", "RAIN", "rain"),
-    SNOW("Snow", "SNOW", "snow"),
-    // A storm is rain on the glass, with lightning.
-    THUNDER("Thunderstorm", "THUNDER", "storm");
+/** WMO weather code → the word the line shows, and the icon it draws. */
+enum class Condition(val word: String, val iconName: String) {
+    CLEAR_DAY("Clear", "SUN"),
+    CLEAR_NIGHT("Clear", "MOON"),
+    PARTLY("Partly cloudy", "PARTLY"),
+    OVERCAST("Overcast", "CLOUD"),
+    FOG("Fog", "FOG"),
+    DRIZZLE("Drizzle", "RAIN"),
+    RAIN("Rain", "RAIN"),
+    SHOWERS("Showers", "RAIN"),
+    SNOW("Snow", "SNOW"),
+    THUNDER("Thunderstorm", "THUNDER");
 
     companion object {
         fun of(code: Int, isDay: Boolean): Condition = when (code) {

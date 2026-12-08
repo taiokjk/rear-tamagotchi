@@ -21,7 +21,7 @@ class PetConfigTest {
     }
 
     @Test fun `fix fields round trip`() {
-        val config = PetConfig(lastFixLat = 53.8, lastFixLon = -1.55, lastFixAt = 99L)
+        val config = PetConfig(lastFixLat = 53.8, lastFixLon = -1.55)
         assertEquals(config, Json.decodeFromString<PetConfig>(Json.encodeToString(config)))
     }
 
@@ -29,6 +29,6 @@ class PetConfigTest {
         val config = Json { ignoreUnknownKeys = true }
             .decodeFromString<PetConfig>("""{"weatherCity":"Leeds","temperatureUnit":"F","rearBrightness":120}""")
         assertEquals("Leeds", config.weatherCity)
-        assertNull(config.lastFixLat); assertNull(config.lastFixLon); assertNull(config.lastFixAt)
+        assertNull(config.lastFixLat); assertNull(config.lastFixLon)
     }
 }

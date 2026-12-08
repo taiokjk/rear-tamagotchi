@@ -17,5 +17,4 @@ data class PetConfig(
     val rearBrightness: Int? = null,
     val lastFixLat: Double? = null,
     val lastFixLon: Double? = null,
-    val lastFixAt: Long? = null,
 )

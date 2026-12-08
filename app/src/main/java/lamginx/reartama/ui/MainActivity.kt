@@ -3,11 +3,14 @@ package lamginx.reartama.ui
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -38,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var config: PetConfig
     private lateinit var bridge: ShizukuBridge
     private var locationAsked = false
+    private var notificationsAsked = false
     private var shizuku = ShizukuBridge.Status(running = false, granted = false, rearDisplayId = -1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,12 +77,24 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         val lm = getSystemService(LocationManager::class.java) ?: return
         val store = { loc: Location ->
-            update { it.copy(lastFixLat = loc.latitude, lastFixLon = loc.longitude, lastFixAt = System.currentTimeMillis()) }
+            update { it.copy(lastFixLat = loc.latitude, lastFixLon = loc.longitude) }
             WeatherPoll.nudge()
         }
         try {
-            lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, null, mainExecutor) { loc ->
-                (loc ?: lm.getLastKnownLocation(LocationManager.FUSED_PROVIDER))?.let(store)
+            // A fix that never comes must not hang: after the timeout the last known one is used.
+            val cancel = CancellationSignal()
+            var answered = false
+            val onAnswer = { loc: Location? ->
+                if (!answered) {
+                    answered = true
+                    (loc ?: lm.getLastKnownLocation(LocationManager.FUSED_PROVIDER))?.let(store)
+                }
+            }
+            val timeout = Runnable { cancel.cancel(); onAnswer(null) }
+            window.decorView.postDelayed(timeout, FIX_TIMEOUT_MS)
+            lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, cancel, mainExecutor) { loc ->
+                window.decorView.removeCallbacks(timeout)
+                onAnswer(loc)
             }
         } catch (_: SecurityException) {
         } catch (_: IllegalArgumentException) {
@@ -88,7 +104,10 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_LOCATION) refreshFix()
+        when (requestCode) {
+            REQUEST_LOCATION -> refreshFix()
+            REQUEST_NOTIFICATIONS -> render()
+        }
     }
 
     private fun render() {
@@ -136,7 +155,10 @@ class MainActivity : Activity() {
                             id = View.generateViewId()
                             this.text = if (unit == TemperatureUnit.C) "\u00B0C" else "\u00B0F"
                             isChecked = config.temperatureUnit == unit
-                            setOnClickListener { update { it.copy(temperatureUnit = unit) } }
+                            setOnClickListener {
+                                update { it.copy(temperatureUnit = unit) }
+                                sendBroadcast(Intent(PetService.ACTION_UNIT_CHANGED).setPackage(packageName))
+                            }
                         },
                     )
                 }
@@ -219,6 +241,11 @@ class MainActivity : Activity() {
                                 postDelayed({ render() }, 1_000)
                             } else open(step)
                         Setup.Row.XIAOMI_REAR -> onXiaomiRearTapped()
+                        Setup.Row.POST_NOTIFICATIONS ->
+                            if (step.satisfied != true && !notificationsAsked && Build.VERSION.SDK_INT >= 33) {
+                                notificationsAsked = true
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                            } else open(step)
                         else -> open(step)
                     }
                 }
@@ -254,6 +281,8 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val FIX_TIMEOUT_MS = 15_000L
         const val REQUEST_LOCATION = 4118
+        const val REQUEST_NOTIFICATIONS = 4119
     }
 }

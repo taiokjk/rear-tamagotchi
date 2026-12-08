@@ -95,7 +95,7 @@ class PetService : Service() {
                 RearActivity.ACTION_STRANDED -> {
                     scope.launch { safely("stranded") { if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back") } }
                 }
-                RearActivity.ACTION_WEATHER_REQUEST -> sendLatestWeather()
+                RearActivity.ACTION_WEATHER_REQUEST, ACTION_UNIT_CHANGED -> sendLatestWeather()
                 NotificationRelay.ACTION_WAKE_REAR -> {
                     scope.launch { safely("notification wake") { bridge.wakeOwn() } }
                 }
@@ -129,6 +129,7 @@ class PetService : Service() {
             addAction(RearActivity.ACTION_STRANDED)
             addAction(RearActivity.ACTION_DOZING)
             addAction(RearActivity.ACTION_WEATHER_REQUEST)
+            addAction(ACTION_UNIT_CHANGED)
             addAction(NotificationRelay.ACTION_WAKE_REAR)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
 
@@ -204,7 +205,8 @@ class PetService : Service() {
         sendBroadcast(
             Intent(RearActivity.ACTION_WEATHER)
                 .setPackage(packageName)
-                .putExtra(RearActivity.EXTRA_WEATHER_JSON, reading.toJson()),
+                .putExtra(RearActivity.EXTRA_WEATHER_JSON, reading.toJson())
+                .putExtra(RearActivity.EXTRA_UNIT, ConfigStore.load(this).temperatureUnit.name),
         )
     }
 
@@ -270,6 +272,8 @@ class PetService : Service() {
         /** Long enough for a fresh window to have registered its weather receiver. */
         private const val PLACED_SETTLE_MS = 1_500L
         const val ACTION_SHOW = "lamginx.reartama.SHOW"
+        /** Settings to service: the temperature unit changed, so send the weather again. Package-scoped. */
+        const val ACTION_UNIT_CHANGED = "lamginx.reartama.UNIT_CHANGED"
 
         /** Starts (or re-places) the pet, lit: somebody asked. */
         fun start(c: Context) {

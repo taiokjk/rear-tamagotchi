@@ -87,4 +87,21 @@ class PhoneStateTrackerTest {
         tracker.stop()
         assertTrue(timer.queue.isEmpty())
     }
+
+    @Test fun `a unit from the weather payload reaches the state`() {
+        tracker.start(false, "C")
+        tracker.setUnit(PhoneState.parseUnit("F", tracker.currentUnit))
+        advance(600)
+        assertEquals("F", sent.last().unit)
+    }
+
+    @Test fun `a missing or unknown unit keeps the previous one`() {
+        tracker.start(false, "C")
+        tracker.setUnit(PhoneState.parseUnit("F", tracker.currentUnit))
+        tracker.setUnit(PhoneState.parseUnit(null, tracker.currentUnit))
+        tracker.setUnit(PhoneState.parseUnit("K", tracker.currentUnit))
+        advance(600)
+        assertEquals("F", sent.last().unit)
+        assertEquals("C", PhoneState.parseUnit(null, "C"))
+    }
 }

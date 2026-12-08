@@ -15,12 +15,6 @@ interface IRearService {
     void place(String payload, int displayId, boolean light) = 1;
 
     /**
-     * Push a new payload to the already-placed activity. Never relaunches. Oneway: the app
-     * calls it from its main thread and nothing waits on it.
-     */
-    oneway void update(String payload) = 2;
-
-    /**
      * Wake the rear, unless the other build's window (release vs dev) is on top of displayId:
      * then nothing, and false. FLAG_TURN_SCREEN_ON does not cover this.
      */
@@ -61,19 +55,10 @@ interface IRearService {
     /** Bring it back (pm install-existing) and lift a suspension, so restored means running. */
     boolean restoreXiaomiRearApp() = 10;
 
-    /** What the system says about the rear display, for a bug report. */
-    String rearReport() = 11;
-
     // The rear display's own brightness, HyperOS's sub_display_screen_brightness (1 to 255);
     // -1 when it cannot be read. Setting it also puts its mode on manual.
     int rearBrightness() = 12;
     void setRearBrightness(int value) = 13;
-
-    /**
-     * Milliseconds since the rear touchscreen last reported a touch (elapsedRealtime), or -1
-     * when it has reported none (or is not being read).
-     */
-    long msSinceRearTouch() = 14;
 
     // The app process's ear for what the rear decides. Re-sent by the bridge on every
     // (re)connect; oneway.

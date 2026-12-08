@@ -102,6 +102,9 @@ data class PhoneState(
             }.getOrNull()
         }
 
+        /** The unit riding with the weather broadcast; anything but "C" or "F" keeps [previous]. */
+        fun parseUnit(extra: String?, previous: String): String = if (extra == "C" || extra == "F") extra else previous
+
         private fun codeFor(c: Condition): Int = when (c) {
             Condition.CLEAR_DAY, Condition.CLEAR_NIGHT -> 0
             Condition.PARTLY -> 2

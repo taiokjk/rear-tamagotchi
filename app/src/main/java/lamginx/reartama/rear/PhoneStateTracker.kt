@@ -23,6 +23,7 @@ class PhoneStateTracker(
     private var airplane = false
     private var reading: WeatherReading? = null
     private var unit = "C"
+    val currentUnit: String get() = unit
     private var running = false
     private var lastSent: PhoneState? = null
 
@@ -40,7 +41,7 @@ class PhoneStateTracker(
 
     private val expire = Runnable { changed() }
 
-    fun start(airplane: Boolean, unit: String) {
+    fun start(airplane: Boolean, unit: String = this.unit) {
         if (running) return
         running = true
         this.airplane = airplane
@@ -86,6 +87,12 @@ class PhoneStateTracker(
 
     fun setWeather(r: WeatherReading?) {
         if (r != null) reading = r
+        changed()
+    }
+
+    /** The unit arrives with each weather broadcast; [PhoneState.parseUnit] has already vetted it. */
+    fun setUnit(u: String) {
+        unit = u
         changed()
     }
 

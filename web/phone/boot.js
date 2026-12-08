@@ -33,6 +33,10 @@ window.REAR_FETCH_ALLOWLIST = ['https://script.google.com'];
     try {
         if (!window.AndroidPhone || typeof window.AndroidPhone.loadBackup !== 'function') return;
         if (window.localStorage.getItem('pet') !== null) return;
+        // One restore attempt per session: if storage rejects the writes (quota), reloading
+        // would find no pet again and loop for ever.
+        if (window.sessionStorage.getItem('restoreTried') === '1') return;
+        window.sessionStorage.setItem('restoreTried', '1');
         const raw = window.AndroidPhone.loadBackup();
         if (!raw) return;
         const snap = JSON.parse(raw);

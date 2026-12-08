@@ -303,6 +303,7 @@ test('walkStatus tells a takeover from a running walk and a timeout', () => {
     assert.strictEqual(walkStatus(ours, ours, 0, 1000, 20000), 'running');
     assert.strictEqual(walkStatus(ours, () => {}, 0, 1000, 20000), 'taken');
     assert.strictEqual(walkStatus(ours, null, 0, 1000, 20000), 'taken');
+    assert.strictEqual(walkStatus(null, null, 0, 1000, 20000), 'taken');
     assert.strictEqual(walkStatus(ours, ours, 0, 20000, 20000), 'timeout');
     assert.strictEqual(walkStatus(ours, () => {}, 0, 99999, 20000), 'taken');
 });

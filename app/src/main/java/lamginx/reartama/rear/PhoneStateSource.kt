@@ -16,13 +16,12 @@ import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.util.Log
-import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.WeatherReading
 
 /**
  * The phone's Wi-Fi, cellular and airplane state plus the latest weather, as one [PhoneState].
  * Event-driven, and listening only between [start] and [stop] (the activity's started window).
- * Changes are coalesced for [DEBOUNCE_MS]; [current] always holds the whole state for a re-push.
+ * Changes are coalesced for [PhoneStateTracker.DEBOUNCE_MS]; [current] always holds the whole state for a re-push.
  *
  * No READ_PHONE_STATE: [TelephonyCallback.SignalStrengthsListener] needs none, so service state is
  * not read; "no service" is inferred from the signal having no cell measurements, and airplane
@@ -86,7 +85,7 @@ class PhoneStateSource(
         runCatching { telephony.registerTelephonyCallback(context.mainExecutor, cellCallback) }
             .onFailure { Log.w(TAG, "telephony callback failed: ${it.message}") }
         context.registerReceiver(airplaneReceiver, IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
-        tracker.start(readAirplane(), ConfigStore.load(context).temperatureUnit.name)
+        tracker.start(readAirplane())
     }
 
     fun stop() {
@@ -98,8 +97,14 @@ class PhoneStateSource(
         runCatching { context.unregisterReceiver(airplaneReceiver) }
     }
 
-    /** The weather broadcast from PetService: [json] is [WeatherReading.toJson]. */
-    fun setWeather(json: String?) = tracker.setWeather(PhoneState.parseReading(json))
+    /**
+     * The weather broadcast from PetService: [json] is [WeatherReading.toJson]. [unit] is the user's
+     * choice, carried here because this process cannot see the main process's preferences change.
+     */
+    fun setWeather(json: String?, unit: String?) {
+        tracker.setUnit(PhoneState.parseUnit(unit, tracker.currentUnit))
+        tracker.setWeather(PhoneState.parseReading(json))
+    }
 
     private fun readAirplane(): Boolean =
         Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0

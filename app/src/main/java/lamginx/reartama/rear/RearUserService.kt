@@ -141,22 +141,6 @@ class RearUserService : IRearService.Stub {
         keepAlive = null
     }
 
-    /**
-     * Oneway (IRearService): the app calls it from its main thread, and this may run an exec
-     * that would take that thread with it.
-     */
-    override fun update(payload: String) {
-        // Kept like place()'s, so a later re-place does not bring back an older payload.
-        lastPayload = payload
-        // Only update()d, a window this service did not place would never be recorded
-        // ([adoptPlaced]). One `am stack list`, and only until it is.
-        if (placedDisplayId < 0) {
-            val list = exec("am stack list")
-            val task = StackList.parseTaskId(list, PKG, OwnPanel.ACTIVITY)
-            if (task > 0 && StackList.displayOf(list, task) == Panel.DISPLAY_ID) adoptPlaced(Panel.DISPLAY_ID, "update")
-        }
-    }
-
     override fun setDozing(dozing: Boolean) {
         this.dozing = dozing
         syncTouchWatch()
@@ -218,8 +202,7 @@ class RearUserService : IRearService.Stub {
         // how a silently-dead window became unrecoverable: the task outlives composition, so
         // every later place() broadcast an update to a window nobody was drawing.
         if (placedDisplayId == displayId && taskId() > 0 && panelWhere() == Where.REAR) {
-            // A status update is not a reason to wake a display somebody deliberately let go.
-            update(payload)
+            // Already up: only a light request wakes it, and a recovery never does.
             if (lightIt) wake(displayId)
             syncTouchWatch()
             return
@@ -335,7 +318,6 @@ class RearUserService : IRearService.Stub {
     private fun markCameraSeen() {
         if (!cameraLaunched || cameraWasOnTop) return
         cameraWasOnTop = true
-        runCatching { events?.onPanelCovered(true) }
     }
 
     /**
@@ -386,7 +368,6 @@ class RearUserService : IRearService.Stub {
         for (task in tasks) exec("am stack remove $task")
         exec("am kill $CAMERA_PACKAGE")
         syncTouchWatch()
-        runCatching { events?.onPanelCovered(false) }
         runCatching { events?.onCameraClosed() }
     }
 
@@ -467,12 +448,6 @@ class RearUserService : IRearService.Stub {
     @Volatile private var rearTouchRetryAt = 0L
     private var warnedNoRearTouch = false
 
-    /** When the rear touchscreen last reported anything (elapsedRealtime); 0 before the first. */
-    @Volatile private var lastRearTouchAt = 0L
-
-    override fun msSinceRearTouch(): Long =
-        lastRearTouchAt.let { if (it == 0L) -1L else android.os.SystemClock.elapsedRealtime() - it }
-
     private fun touchWanted() = placedDisplayId >= 0 && (!dozing || cameraUp())
 
     /** The watch running if and only if [touchWanted]. Any thread. */
@@ -517,7 +492,6 @@ class RearUserService : IRearService.Stub {
                         val now = android.os.SystemClock.uptimeMillis()
                         for (e in touches.feed(line, now)) {
                             seen++
-                            lastRearTouchAt = android.os.SystemClock.elapsedRealtime()
                             if (!cameraUp()) continue
                             when (gestures.feed(e)) {
                                 CameraGestures.Close.PULL -> closeCameraFromBack("a pull from the bottom")
@@ -706,14 +680,6 @@ class RearUserService : IRearService.Stub {
     private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 
     // -- settings and reports --------------------------------------------------------------
-
-    /**
-     * The facts a bug report about the rear display needs, from the shell: the firmware, every
-     * package that could own the rear screen and its state, the launcher components registered
-     * for it, the rear-display settings, and what the window and power managers say about
-     * display 1. Bounded by `head` everywhere; it is pasted into a chat, not a file.
-     */
-    override fun rearReport(): String = exec(REPORT)
 
     override fun rearBrightness(): Int =
         exec("settings get system sub_display_screen_brightness").trim().toIntOrNull() ?: -1
@@ -939,35 +905,5 @@ class RearUserService : IRearService.Stub {
 
         /** In full: `.rear.RearActivity` resolves against PKG, which is not the namespace on a debug build. */
         const val ACTIVITY = "lamginx.reartama.rear.RearActivity"
-
-        private val REPORT = """
-echo "device: $(getprop ro.product.marketname) / $(getprop ro.product.model) / $(getprop ro.product.device)"
-echo "os: HyperOS $(getprop ro.mi.os.version.name) $(getprop ro.mi.os.version.incremental) | android $(getprop ro.build.version.release) | region $(getprop ro.miui.region) | build $(getprop ro.build.version.incremental)"
-echo "rear display: $(wm size -d 1 2>/dev/null | tr -d '\n') $(wm density -d 1 2>/dev/null | tr -d '\n')"
-echo "physical ids: $(dumpsys display 2>/dev/null | grep -E 'mDisplayId=|mPrimaryDisplayDevice=' | head -8 | tr -s ' ' | tr '\n' ' ')"
-echo "composited: $(dumpsys SurfaceFlinger 2>/dev/null | grep -oE 'Display [0-9]+ \((active|inactive)\) HWC layers' | tr '\n' ' ')"
-echo "props: cover_mode=$(getprop persist.sys.dual_screen_cover_mode_enable) multidisplay_type=$(getprop persist.sys.muiltdisplay_type)"
-echo "settings: subscreen_display_time=$(settings get system subscreen_display_time) rear_doze_always_on=$(settings get secure rear_doze_always_on) doze_always_on=$(settings get secure doze_always_on) stay_on_while_plugged_in=$(settings get global stay_on_while_plugged_in)"
-echo
-echo "packages that could own the rear screen:"
-for p in $(pm list packages -u 2>/dev/null | sed 's/package://' | grep -iE 'subscreen|mirror|rearscreen|backscreen|tgwgroup' | sort -u); do
-  st=$(dumpsys package ${'$'}p 2>/dev/null | grep -E 'User 0:|installed=|suspended=' | head -1 | tr -s ' ')
-  echo "  ${'$'}p:${'$'}st"
-done
-echo
-echo "rear launcher components registered:"
-dumpsys package 2>/dev/null | grep -oiE '[a-z0-9_.]+/[a-z0-9_.]*Sub[sS]creen[a-zA-Z]*Launcher[a-zA-Z]*' | sort -u | head -8
-echo
-echo "rear-display settings:"
-for ns in system global secure; do settings list ${'$'}ns 2>/dev/null | grep -iE 'subscreen|sub_screen|rear_display|back_screen|rearscreen' | grep -v theme_rear_widget | sed "s/^/  ${'$'}ns: /"; done
-echo
-echo "hold-screen window per display:"
-dumpsys window 2>/dev/null | grep -E 'Display: mDisplayId=|mHoldScreenWindow' | tr '\n' ' ' | sed 's/  Display:/\n  Display:/g'; echo
-echo "power groups:"
-dumpsys power 2>/dev/null | sed -n '/Secondary display power state/,/mAlwaysWakeUp/p'
-echo
-echo "the window's own log:"
-logcat -d 2>/dev/null | grep -E 'ReartamaRear' | tail -25
-"""
     }
 }

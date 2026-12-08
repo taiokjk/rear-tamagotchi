@@ -88,8 +88,8 @@ object Setup {
                 open = { Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS") },
             ),
             Step(
-                Row.POST_NOTIFICATIONS, "Show this app's own notification",
-                "Android needs the app's keep-alive notice to be allowed to stay running.",
+                Row.POST_NOTIFICATIONS, "Notifications for the pet's service",
+                "Android 13 and later hide the keep-alive notice until this is allowed. Tap to allow it.",
                 satisfied = ContextCompat.checkSelfPermission(
                     context, Manifest.permission.POST_NOTIFICATIONS,
                 ) == PackageManager.PERMISSION_GRANTED,

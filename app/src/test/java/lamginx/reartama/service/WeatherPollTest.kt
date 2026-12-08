@@ -41,7 +41,7 @@ class WeatherPollTest {
         assertEquals(place, poll().target())
     }
 
-    private val withFix = PetConfig(lastFixLat = 51.5, lastFixLon = -0.1, lastFixAt = 5L)
+    private val withFix = PetConfig(lastFixLat = 51.5, lastFixLon = -0.1)
 
     @Test fun `a city that does not resolve is no target, even with a stored fix`() = runBlocking {
         assertNull(poll(config = withFix.copy(weatherCity = "Nowhere"), geocode = { null }).target())

@@ -241,7 +241,7 @@
      * ours, so the walk is over the moment the pet holds something else.
      */
     function walkStatus(ours, current, startedAt, now, maxMs) {
-        if (current !== ours) return 'taken';
+        if (!ours || current !== ours) return 'taken';
         if (now - startedAt >= maxMs) return 'timeout';
         return 'running';
     }

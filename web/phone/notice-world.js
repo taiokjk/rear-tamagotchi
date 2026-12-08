@@ -178,6 +178,8 @@
         pet.triggerScriptedState('moving', WALK_MAX_MS, false, true, end, driver ? driver.bind({ pet }) : undefined);
         // triggerScriptedState wraps `end`; the wrapper is what the pet holds while the walk is ours.
         w.ours = pet.scriptedEventOnEndFn;
+        // Nothing held: the pet refused the scripted state, so there is no walk to wait out.
+        if (!w.ours) finishWalk(w, notice);
     }
 
     // Another scripted event (mailman, a fall, an activity) replaces ours without calling it. When the

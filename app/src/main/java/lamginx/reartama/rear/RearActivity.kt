@@ -67,7 +67,7 @@ class RearActivity : Activity() {
                 ACTION_FINISH -> finish()
                 ACTION_WEATHER -> {
                     latestWeatherJson = intent.getStringExtra(EXTRA_WEATHER_JSON)
-                    phoneState.setWeather(latestWeatherJson)
+                    phoneState.setWeather(latestWeatherJson, intent.getStringExtra(EXTRA_UNIT))
                 }
                 // The relay's JSON is an object or array literal, so it is a valid JS expression as it is.
                 ACTION_NOTIFICATION -> intent.getStringExtra(EXTRA_JSON)?.let { web?.push("onNotice($it)") }
@@ -402,6 +402,8 @@ class RearActivity : Activity() {
         /** App to window: the latest weather reading, extra [EXTRA_WEATHER_JSON]. Package-scoped. */
         const val ACTION_WEATHER = "lamginx.reartama.WEATHER"
         const val EXTRA_WEATHER_JSON = "json"
+        /** "C" or "F", the user's temperature unit, sent with every weather broadcast. */
+        const val EXTRA_UNIT = "unit"
 
         /** Relay to window: a notice (extra [EXTRA_JSON], one notice object). Package-scoped. */
         const val ACTION_NOTIFICATION = "lamginx.reartama.NOTIFICATION"

@@ -27,17 +27,6 @@ class WeatherReadingTest {
         for (c in 95..99) assertEquals("code $c", Condition.THUNDER, cond(c))
     }
 
-    @Test fun `what auto draws follows the condition`() {
-        assertEquals("off", Condition.CLEAR_DAY.glass)
-        assertEquals("off", Condition.OVERCAST.glass)
-        assertEquals("off", Condition.FOG.glass)
-        assertEquals("rain", Condition.DRIZZLE.glass)
-        assertEquals("rain", Condition.RAIN.glass)
-        assertEquals("rain", Condition.SHOWERS.glass)
-        assertEquals("storm", Condition.THUNDER.glass)
-        assertEquals("snow", Condition.SNOW.glass)
-    }
-
     @Test fun `a code outside the table is overcast, not a crash`() {
         assertEquals(Condition.OVERCAST, cond(4))
         assertEquals(Condition.OVERCAST, cond(-1))
