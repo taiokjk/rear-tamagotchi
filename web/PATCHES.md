@@ -17,3 +17,12 @@ The `Tamaweb/` submodule is never edited. `app/build.gradle.kts` task `syncTamaw
   after `src/Main.js`.
 - Every anchor must be found, otherwise the build fails (`IllegalStateException`), so a Tamaweb
   update that moves them cannot silently ship trackers.
+
+## Telemetry and network
+- `boot.js` wraps `window.fetch`: only same-origin and `REAR_FETCH_ALLOWLIST`
+  (`https://script.google.com`, Tamaweb's `App.apiService` online pet features) pass; anything else
+  is a rejected promise. Task 5's WebView mirrors this list.
+- `boot.js` sets `navigator.serviceWorker` to `undefined`, so `handleServiceWorker` returns early.
+- `no-telemetry.js` (first of `PHONE_SCRIPTS`) no-ops `App.sendAnalytics`, `App.sendErrorLog`,
+  `App.sendFeedback`.
+- A buildSrc test fails if the patched `index.html` has any http(s) URL in `src`/`href`.

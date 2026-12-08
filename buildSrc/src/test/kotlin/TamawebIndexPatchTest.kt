@@ -41,4 +41,16 @@ class TamawebIndexPatchTest {
         assertTrue(scripts.isNotEmpty())
         scripts.forEach { assertTrue("lost $it", output.contains("src=\"$it\"")) }
     }
+
+    @Test
+    fun `has no off-device urls in src or href`() {
+        val external = Regex("""\b(?:src|href)\s*=\s*["']\s*(?:https?:)?//""", RegexOption.IGNORE_CASE)
+            .findAll(output).map { it.value }.toList()
+        assertTrue("off-device urls: $external", external.isEmpty())
+    }
+
+    @Test
+    fun `telemetry override runs first after Main`() {
+        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS.first() == "no-telemetry.js")
+    }
 }

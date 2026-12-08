@@ -94,5 +94,5 @@ val syncTamaweb by tasks.registering(Sync::class) {
     }
 }
 
-android.sourceSets.getByName("main").assets.srcDir(tamawebOut)
+android.sourceSets.getByName("main").assets.srcDir(syncTamaweb.map { tamawebOut })
 tasks.named("preBuild") { dependsOn(syncTamaweb) }
