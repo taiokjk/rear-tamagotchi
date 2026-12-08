@@ -119,9 +119,10 @@ object NoticeFilter {
 object NoticePrivacy {
     /**
      * Whether the phone is locked in the sense that matters: someone without the credential could
-     * be looking. By the credential, not the screen: the front being off (not interactive) says
-     * nothing while the rear is being read, and a swipe-only lock screen protects nothing.
-     * [kgPresent] false (no KeyguardManager) counts as locked.
+     * be looking. [deviceLocked] (KeyguardManager.isDeviceLocked) covers a secure keyguard that is
+     * showing, screen on or off. `keyguardSecure && !interactive` covers the gap between the screen
+     * turning off and the keyguard engaging. A swipe-only lock is deliberately not treated as
+     * locked: it protects nothing. [kgPresent] false (no KeyguardManager) counts as locked.
      */
     fun isLocked(kgPresent: Boolean, deviceLocked: Boolean, keyguardSecure: Boolean, interactive: Boolean): Boolean =
         !kgPresent || deviceLocked || (keyguardSecure && !interactive)

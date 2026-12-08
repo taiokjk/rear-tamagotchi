@@ -16,16 +16,18 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
 - **Status**: time and date on the wall calendar and clock, weather as a picture, temperature on a
   thermometer, Wi-Fi as a router and cellular signal as a radio prop beside the room.
 - **Lock screen privacy**: while the phone is locked by a credential (secure lock), a notification
-  that is not marked public shows only its app name and icon, never its words. Swipe-only locks
+  that is not marked public shows only its app name and icon, plus any public text the app chose to show on the lock screen. Swipe-only locks
   count as unlocked.
-- **Save backup**: the pet's save is copied every 5 minutes to the app's own storage, outside the
-  WebView's, so clearing or rebuilding WebView data does not lose the pet. A deliberate reset is
-  respected and not undone.
+- **Save backup**: the pet's save is copied to the app's own storage, outside the WebView's, every
+  5 minutes and when the rear goes to the background. If WebView data is cleared, the pet is
+  restored from that copy, so the last few minutes can be lost. A deliberate reset is respected
+  and not undone.
 
 ## Requirements
 
-- A **Xiaomi 18 Pro / MAX**, HyperOS 3 or newer (Android 14+ is the minimum the app declares;
-  built for arm64-v8a only).
+- A **Xiaomi 18 Pro / MAX**. It does nothing useful on another phone.
+- **HyperOS 3 / 4 and newer, Android 16 / 17 and newer.** It depends on system internals, so a new
+  HyperOS version may need checking again. (The app declares minSdk 34; arm64-v8a only.)
 - **[Shizuku](https://shizuku.rikka.app/)**, running. Putting a window on the rear display needs
   shell-level calls an ordinary app can't make.
 - Not alongside **Magic Rear**: both drive the same display. The setup screen warns if it is
@@ -36,12 +38,14 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
 1. **Start Shizuku**: Developer options, Wireless debugging on, then **Start via Wireless
    debugging** in Shizuku. With a computer (Shizuku 13.6 dropped the old `start.sh`):
    `adb shell 'P=$(pm path moe.shizuku.privileged.api | head -n1 | cut -d: -f2); $(dirname $P)/lib/arm64/libshizuku.so'`.
-   Shizuku's guide: <https://rear.896.ro/en/guides/shizuku/>.
+   Magic Rear's Shizuku guide, with screenshots and the Xiaomi / HyperOS switches:
+   <https://rear.896.ro/en/guides/shizuku/>.
 2. **Open Rear Tamagotchi** and work down the setup list on the front screen. Each row opens the
    right screen and ticks itself when done:
    - Shizuku running and allowed;
-   - Xiaomi's own rear-screen app out of the way (hidden for your user, nothing deleted; one tap
-     restores it);
+   - Xiaomi's own rear-screen app out of the way (removed for your user with
+     `pm uninstall -k --user 0`, or suspended where HyperOS refuses; it stays on the phone and one
+     tap restores it);
    - notification access;
    - this app's own notification (the keep-alive notice);
    - no battery restrictions;
@@ -97,7 +101,9 @@ this has not yet been confirmed working on a Xiaomi 18 Pro / MAX.
 
 - **[Tamaweb](https://github.com/autosam/Tamaweb)** by autosam, the pet, its artwork and logic,
   under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Its licence ships in
-  the APK assets. Because of the NonCommercial and ShareAlike terms, this app is for
+  the APK assets. Tamaweb's name and branding are not covered by that licence; see its
+  [TERMS_OF_USE.md](https://github.com/autosam/Tamaweb/blob/main/TERMS_OF_USE.md). Because of the
+  NonCommercial and ShareAlike terms, this app is for
   non-commercial use and Tamaweb-derived parts stay under the same licence.
 - **Magic Rear** by 896kb (<https://gitlab.com/896kb/ai-usage-companion>, MIT): the Shizuku bridge
   and rear-display approach were ported from it. Thanks also to
