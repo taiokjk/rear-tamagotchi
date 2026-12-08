@@ -37,50 +37,45 @@ class PhoneStateSource(
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val telephony = context.getSystemService(TelephonyManager::class.java)
 
-    private var wifi = -1
-    private var cell = -1
-    private var airplane = false
-    private var reading: WeatherReading? = null
-    private var unit = "C"
     private var running = false
-    private var lastSent: PhoneState? = null
 
-    @Volatile
-    var current: PhoneState = PhoneState.EMPTY
-        private set
+    private val tracker = PhoneStateTracker(
+        timer = object : PhoneTimer {
+            override fun postDelayed(r: Runnable, delayMs: Long) { main.postDelayed(r, delayMs) }
+            override fun remove(r: Runnable) = main.removeCallbacks(r)
+        },
+        now = now,
+        onChange = onChange,
+    )
+
+    val current: PhoneState get() = tracker.current
 
     private val wifiCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
             val info = caps.transportInfo as? WifiInfo
-            wifi = if (info == null || info.rssi <= UNKNOWN_RSSI) 0 else PhoneState.wifiLevel(info.rssi)
-            changed()
+            tracker.onWifi(network, if (info == null || info.rssi <= UNKNOWN_RSSI) 0 else PhoneState.wifiLevel(info.rssi))
         }
 
         override fun onLost(network: Network) {
-            wifi = -1
-            changed()
+            tracker.onWifiLost(network)
         }
     }
 
     private val cellCallback = object : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener {
         override fun onSignalStrengthsChanged(signalStrength: SignalStrength) {
-            cell = PhoneState.cellLevel(signalStrength.level, signalStrength.cellSignalStrengths.isNotEmpty())
-            changed()
+            tracker.onCell(PhoneState.cellLevel(signalStrength.level, signalStrength.cellSignalStrengths.isNotEmpty()))
         }
     }
 
     private val airplaneReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            airplane = readAirplane()
-            changed()
+            tracker.onAirplane(readAirplane())
         }
     }
 
     fun start() {
         if (running) return
         running = true
-        airplane = readAirplane()
-        unit = ConfigStore.load(context).temperatureUnit.name
         runCatching {
             connectivity.registerNetworkCallback(
                 NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),
@@ -91,59 +86,29 @@ class PhoneStateSource(
         runCatching { telephony.registerTelephonyCallback(context.mainExecutor, cellCallback) }
             .onFailure { Log.w(TAG, "telephony callback failed: ${it.message}") }
         context.registerReceiver(airplaneReceiver, IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
-        publish()
+        tracker.start(readAirplane(), ConfigStore.load(context).temperatureUnit.name)
     }
 
     fun stop() {
         if (!running) return
         running = false
-        main.removeCallbacks(emit)
+        tracker.stop()
         runCatching { connectivity.unregisterNetworkCallback(wifiCallback) }
         runCatching { telephony.unregisterTelephonyCallback(cellCallback) }
         runCatching { context.unregisterReceiver(airplaneReceiver) }
-        // The next start re-learns each of these; stale levels would otherwise show for a moment.
-        wifi = -1
-        cell = -1
     }
 
     /** The weather broadcast from PetService: [json] is [WeatherReading.toJson]. */
-    fun setWeather(json: String?) {
-        reading = PhoneState.parseReading(json) ?: reading
-        changed()
-    }
+    fun setWeather(json: String?) = tracker.setWeather(PhoneState.parseReading(json))
 
     private fun readAirplane(): Boolean =
         Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
 
-    private fun publish() {
-        current = PhoneState.compose(wifi, cell, airplane, reading, now(), unit)
-    }
-
-    private fun changed() {
-        publish()
-        if (!running) return
-        main.removeCallbacks(emit)
-        main.postDelayed(emit, DEBOUNCE_MS)
-    }
-
-    private val emit = Runnable {
-        publish()
-        if (current != lastSent) {
-            lastSent = current
-            onChange(current)
-        }
-    }
-
     /** Sends the full state again, whether or not it changed: for a freshly loaded page. */
-    fun resend() {
-        publish()
-        lastSent = current
-        onChange(current)
-    }
+    fun resend() = tracker.resend()
 
     companion object {
         private const val TAG = "ReartamaPhoneState"
-        const val DEBOUNCE_MS = 500L
 
         /** WifiInfo reports -127 for an RSSI it does not know. */
         private const val UNKNOWN_RSSI = -127
