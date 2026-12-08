@@ -32,26 +32,31 @@ class WeatherPollTest {
 
     private fun poll(
         config: PetConfig = leeds,
-        fix: (() -> Pair<Double, Double>?) = { null },
         geocode: (String) -> WeatherPoll.Target? = { place },
         fetch: (WeatherPoll.Target) -> WeatherReading? = { reading },
         onReading: (WeatherReading) -> Unit = {},
-    ) = WeatherPoll(fetch = fetch, fix = { fix() }, geocode = geocode, configNow = { config }, onReading = onReading)
+    ) = WeatherPoll(fetch = fetch, geocode = geocode, configNow = { config }, onReading = onReading)
 
     @Test fun `a typed city is geocoded and is the target`() = runBlocking {
         assertEquals(place, poll().target())
     }
 
-    @Test fun `a city that does not resolve is no target, even with a fix`() = runBlocking {
-        assertNull(poll(geocode = { null }, fix = { 1.0 to 2.0 }).target())
+    private val withFix = PetConfig(lastFixLat = 51.5, lastFixLon = -0.1, lastFixAt = 5L)
+
+    @Test fun `a city that does not resolve is no target, even with a stored fix`() = runBlocking {
+        assertNull(poll(config = withFix.copy(weatherCity = "Nowhere"), geocode = { null }).target())
     }
 
-    @Test fun `an empty city uses the device fix, labelled Here`() = runBlocking {
-        val t = poll(config = PetConfig(), fix = { 51.5 to -0.1 }).target()!!
+    @Test fun `the typed city wins over a stored fix`() = runBlocking {
+        assertEquals(place, poll(config = withFix.copy(weatherCity = "Leeds")).target())
+    }
+
+    @Test fun `a blank city uses the stored fix, labelled Here`() = runBlocking {
+        val t = poll(config = withFix.copy(weatherCity = "  ")).target()!!
         assertEquals("Here", t.label); assertEquals(51.5, t.latitude, 1e-9); assertEquals(-0.1, t.longitude, 1e-9)
     }
 
-    @Test fun `an empty city and no fix is no target`() = runBlocking {
+    @Test fun `no city and no stored fix is no target`() = runBlocking {
         assertNull(poll(config = PetConfig()).target())
     }
 

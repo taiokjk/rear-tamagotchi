@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
 import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
@@ -62,9 +64,31 @@ class MainActivity : Activity() {
         requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_LOCATION)
     }
 
+    /**
+     * One coarse fix per visit, taken here because only a foreground app may read location. Stored
+     * in the config for the service's weather clock, which cannot ask for one itself.
+     */
+    private fun refreshFix() {
+        if (!config.weatherCity.isNullOrBlank()) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val lm = getSystemService(LocationManager::class.java) ?: return
+        val store = { loc: Location ->
+            update { it.copy(lastFixLat = loc.latitude, lastFixLon = loc.longitude, lastFixAt = System.currentTimeMillis()) }
+            WeatherPoll.nudge()
+        }
+        try {
+            lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, null, mainExecutor) { loc ->
+                (loc ?: lm.getLastKnownLocation(LocationManager.FUSED_PROVIDER))?.let(store)
+            }
+        } catch (_: SecurityException) {
+        } catch (_: IllegalArgumentException) {
+            // no fused provider on this device
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_LOCATION) WeatherPoll.nudge()
+        if (requestCode == REQUEST_LOCATION) refreshFix()
     }
 
     private fun render() {
@@ -83,6 +107,7 @@ class MainActivity : Activity() {
 
         shizuku = bridge.status()
         askForLocationIfNeeded()
+        refreshFix()
         Setup.steps(this).forEach { content.addView(stepRow(it)) }
 
         content.addView(text("Weather city", 16f, bold = true).apply { setPadding(0, dp(24), 0, 0) })

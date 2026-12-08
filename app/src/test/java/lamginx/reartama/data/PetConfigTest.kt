@@ -19,4 +19,16 @@ class PetConfigTest {
         assertEquals(TemperatureUnit.C, config.temperatureUnit)
         assertNull(config.rearBrightness)
     }
+
+    @Test fun `fix fields round trip`() {
+        val config = PetConfig(lastFixLat = 53.8, lastFixLon = -1.55, lastFixAt = 99L)
+        assertEquals(config, Json.decodeFromString<PetConfig>(Json.encodeToString(config)))
+    }
+
+    @Test fun `old json without the fix fields still loads`() {
+        val config = Json { ignoreUnknownKeys = true }
+            .decodeFromString<PetConfig>("""{"weatherCity":"Leeds","temperatureUnit":"F","rearBrightness":120}""")
+        assertEquals("Leeds", config.weatherCity)
+        assertNull(config.lastFixLat); assertNull(config.lastFixLon); assertNull(config.lastFixAt)
+    }
 }

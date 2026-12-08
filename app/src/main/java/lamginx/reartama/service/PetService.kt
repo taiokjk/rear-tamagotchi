@@ -129,7 +129,6 @@ class PetService : Service() {
         val api = WeatherApi(OkHttpClient())
         val poll = WeatherPoll(
             fetch = { api.current(it.latitude, it.longitude, it.label, System.currentTimeMillis()) },
-            fix = deviceFix(this),
             geocode = { api.geocode(it)?.let { p -> WeatherPoll.Target(p.latitude, p.longitude, p.label) } },
             configNow = { ConfigStore.load(this) },
             onReading = ::sendWeather,
