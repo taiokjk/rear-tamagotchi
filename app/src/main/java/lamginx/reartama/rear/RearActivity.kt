@@ -7,6 +7,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
+import android.hardware.display.DisplayManager
+import android.view.Display
+import android.view.KeyEvent
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -21,9 +24,10 @@ import android.widget.FrameLayout
 import lamginx.reartama.Panel
 
 /**
- * The pet's window on the rear display. A PLACEHOLDER: a black screen holding the display the way
- * the real window must (keep-screen-on, over the lock, across the lens cutout, HyperOS's own
- * double-tap sleep taken over); Task 5 replaces its content with the WebView.
+ * The pet's window on the rear display: the Tamaweb game in a [PetWebView], holding the display
+ * the way the window must (keep-screen-on, over the lock, across the lens cutout, HyperOS's own
+ * double-tap sleep taken over). [EXTRA_PAYLOAD] is untrusted (the activity is exported) and is
+ * never read: game state arrives by broadcast and `evaluateJavascript`.
  *
  * Runs in its own process (`:rear`), so it keeps its lifecycle when the app's process is
  * backgrounded; the shell service (RearUserService) places it and keeps it placed.
@@ -37,10 +41,38 @@ class RearActivity : Activity() {
     private var strandedSinceMs = -1L
     private var lastEscapeMs = 0L
     private var receiverRegistered = false
+    private lateinit var geometry: RearGeometry
+    private lateinit var phoneBridge: PhoneBridge
+    private var web: PetWebView? = null
+    private var started = false
+    private var rearLit = true
+    private var running = true
+
+    /** The latest weather JSON from PetService, for the scene to take (pushed to the page in a later task). */
+    @Volatile
+    var latestWeatherJson: String? = null
+        private set
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == ACTION_FINISH) finish()
+            when (intent.action) {
+                ACTION_FINISH -> finish()
+                ACTION_WEATHER -> latestWeatherJson = intent.getStringExtra(EXTRA_WEATHER_JSON)
+            }
+        }
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Panel.DISPLAY_ID) return
+            val lit = getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.state == Display.STATE_ON
+            if (lit == rearLit) return
+            rearLit = lit
+            // Tell the service the window let the display go on purpose, so the watchdog stands down.
+            sendBroadcast(Intent(ACTION_DOZING).setPackage(packageName).putExtra(EXTRA_DOZING, !lit))
+            syncRunning()
         }
     }
 
@@ -77,15 +109,71 @@ class RearActivity : Activity() {
         window.setDecorFitsSystemWindows(false)
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        geometry = RearGeometry.of(this)
+        phoneBridge = PhoneBridge(this, geometry)
+        installWeb(PetWebView(this, geometry, phoneBridge))
         takeOverDoubleTap()
         // Not exported: only the app (and this process) may take the window down. The shell
         // service never broadcasts to it; the app sends ACTION_FINISH itself (ShizukuBridge.hide).
-        registerReceiver(receiver, IntentFilter(ACTION_FINISH), Context.RECEIVER_NOT_EXPORTED)
+        registerReceiver(
+            receiver,
+            IntentFilter().apply { addAction(ACTION_FINISH); addAction(ACTION_WEATHER) },
+            Context.RECEIVER_NOT_EXPORTED,
+        )
         receiverRegistered = true
+        getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, null)
     }
 
+    private fun installWeb(view: PetWebView) {
+        web = view
+        view.onReplaced = { web = it; wire(it) }
+        if (view.parent == null) root.addView(view, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        wire(view)
+    }
+
+    private fun wire(view: PetWebView) {
+        view.onPageLoaded = {
+            // The service's rebroadcast may have gone out before this page existed: ask again.
+            sendBroadcast(Intent(ACTION_WEATHER_REQUEST).setPackage(packageName))
+        }
+        if (!running) { view.onPause(); view.pauseTimers() }
+    }
+
+    /** The game runs only while the window is started and the rear is lit; otherwise its timers stop. */
+    private fun syncRunning() {
+        val want = started && rearLit
+        if (want == running) return
+        running = want
+        val v = web ?: return
+        if (want) { v.resumeTimers(); v.onResume() } else { v.onPause(); v.pauseTimers() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        syncRunning()
+    }
+
+    override fun onStop() {
+        started = false
+        syncRunning()
+        super.onStop()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        if (keyCode == KeyEvent.KEYCODE_BACK) true else super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        if (keyCode == KeyEvent.KEYCODE_BACK) true else super.onKeyUp(keyCode, event)
+
+    @Deprecated("Back is consumed: the pet is not closed with it")
+    override fun onBackPressed() = Unit
+
     override fun onDestroy() {
+        getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener)
         if (receiverRegistered) runCatching { unregisterReceiver(receiver) }
+        web?.let { root.removeView(it); it.destroy() }
+        web = null
         super.onDestroy()
     }
 
@@ -260,6 +348,9 @@ class RearActivity : Activity() {
 
         /** Window to app: the scene's camera was tapped; PetService opens the camera on the rear. */
         const val ACTION_OPEN_CAMERA = "lamginx.reartama.OPEN_CAMERA"
+
+        /** Window to app: the page is up, send the latest weather again. Package-scoped. */
+        const val ACTION_WEATHER_REQUEST = "lamginx.reartama.WEATHER_REQUEST"
 
         /** App to window: the latest weather reading, extra [EXTRA_WEATHER_JSON]. Package-scoped. */
         const val ACTION_WEATHER = "lamginx.reartama.WEATHER"

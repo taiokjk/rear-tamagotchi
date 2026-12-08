@@ -95,6 +95,7 @@ class PetService : Service() {
                 RearActivity.ACTION_STRANDED -> {
                     scope.launch { safely("stranded") { if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back") } }
                 }
+                RearActivity.ACTION_WEATHER_REQUEST -> sendLatestWeather()
                 RearActivity.ACTION_DOZING -> {
                     dozing = intent.getBooleanExtra(RearActivity.EXTRA_DOZING, false)
                     bridge.setDozing(dozing)
@@ -124,6 +125,7 @@ class PetService : Service() {
             addAction(RearActivity.ACTION_OPEN_CAMERA)
             addAction(RearActivity.ACTION_STRANDED)
             addAction(RearActivity.ACTION_DOZING)
+            addAction(RearActivity.ACTION_WEATHER_REQUEST)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         val api = WeatherApi(OkHttpClient())

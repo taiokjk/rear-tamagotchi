@@ -50,6 +50,11 @@ class TamawebIndexPatchTest {
     }
 
     @Test
+    fun `phone scripts are the expected list`() {
+        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS == listOf("no-telemetry.js", "geometry.js", "phone-world.js"))
+    }
+
+    @Test
     fun `telemetry override runs first after Main`() {
         assertTrue(TamawebIndexPatch.PHONE_SCRIPTS.first() == "no-telemetry.js")
     }

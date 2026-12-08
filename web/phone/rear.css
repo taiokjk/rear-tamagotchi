@@ -1,0 +1,64 @@
+/* Layout only: where the game sits on the rear display. Sizes come from geometry.js. */
+:root {
+    --rear-scale: 6;
+    --rear-game: 576px;
+    --rear-left: 304px;
+    --rear-cutout: 300px;
+    --rear-width: 976px;
+    --rear-height: 596px;
+    --rear-side-left: 880px;
+}
+
+html, body {
+    background: #000;
+    width: var(--rear-width);
+    height: var(--rear-height);
+    overflow: hidden;
+}
+
+body { position: relative; }
+
+.root {
+    position: absolute;
+    left: var(--rear-left);
+    top: 0;
+    width: var(--rear-game);
+    height: var(--rear-height);
+}
+
+.graphics-wrapper {
+    width: var(--rear-game);
+    max-width: var(--rear-game);
+    outline: none;
+    border-radius: 0;
+}
+
+.screen-wrapper { height: var(--rear-game); }
+
+.graphics-canvas,
+.post-canvas {
+    width: var(--rear-game);
+    height: var(--rear-game);
+    image-rendering: pixelated;
+}
+
+#phone-carousel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--rear-cutout);
+    height: var(--rear-height);
+    pointer-events: none;
+    z-index: 20;
+}
+
+#phone-side {
+    position: absolute;
+    left: var(--rear-side-left);
+    top: 0;
+    width: calc(var(--rear-width) - var(--rear-side-left));
+    height: var(--rear-height);
+    image-rendering: pixelated;
+    pointer-events: none;
+    z-index: 20;
+}
