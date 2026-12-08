@@ -52,7 +52,26 @@
         return s && Object.assign({}, s);
     }
 
-    const api = { wifiLeds, wifiOff, cellBars, cellGlyph, clockHands, calendarText, thermoFill, tempLabel, skyFor };
+    // Native size of each room object and where it sits (top-left) per home background, keyed by the
+    // background's file name. Everything is on the wall above the furniture; the camera, the only
+    // tappable one, stays far above the rear display's untouchable bottom band.
+    const SIZES = {
+        calendar: [17, 27], clock: [13, 13], weather: [13, 13], thermometer: [17, 24], camera: [18, 13],
+        router: [16, 12], radio: [16, 16],
+    };
+    const DEFAULT_LAYOUT = {
+        calendar: [2, 2], clock: [21, 2], weather: [21, 17], thermometer: [38, 2], camera: [70, 4],
+        router: [78, 50], radio: [78, 66],
+    };
+    const LAYOUTS = {
+        '03.png': { calendar: [8, 2], clock: [27, 2], weather: [27, 17], thermometer: [44, 2], camera: [76, 2] },
+        '07.png': { calendar: [3, 3], clock: [22, 3], weather: [22, 18], thermometer: [40, 3], camera: [70, 3] },
+        '08.png': { calendar: [4, 3], clock: [24, 3], weather: [24, 17], thermometer: [44, 3], camera: [74, 12] },
+    };
+    const fileOf = (src) => String(src || '').split('/').pop();
+    const layoutFor = (src) => Object.assign({}, DEFAULT_LAYOUT, LAYOUTS[fileOf(src)] || {});
+
+    const api = { SIZES, DEFAULT_LAYOUT, LAYOUTS, layoutFor, wifiLeds, wifiOff, cellBars, cellGlyph, clockHands, calendarText, thermoFill, tempLabel, skyFor };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else window.WorldModel = api;
 })();

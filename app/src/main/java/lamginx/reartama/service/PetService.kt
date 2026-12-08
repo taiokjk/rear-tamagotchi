@@ -90,7 +90,7 @@ class PetService : Service() {
                 RearActivity.ACTION_OPEN_CAMERA -> {
                     // Not a placement problem, so it skips supervision: second-guessing the
                     // window's position as the camera is about to cover it would fight it.
-                    scope.launch { safely("open camera") { bridge.openCamera() } }
+                    scope.launch { safely("open camera") { if (!bridge.openCamera()) Log.w(TAG, "camera did not open on the rear (bridge unbound or refused)") } }
                 }
                 RearActivity.ACTION_STRANDED -> {
                     scope.launch { safely("stranded") { if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back") } }

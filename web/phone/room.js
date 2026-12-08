@@ -17,36 +17,34 @@
     const GREEN_OFF = '#1e3428';
     const RED = '#d8434b';
 
-    // Top-left of each object per home background (native 96x96 px), keyed by the file name.
-    // Everything sits on the wall above the furniture; the camera is the only tappable one and
-    // stays well above the rear display's untouchable bottom band.
-    const DEFAULT_LAYOUT = {
-        calendar: [12, 2], clock: [32, 2], weather: [32, 16], thermometer: [48, 3], camera: [68, 15],
-        router: [78, 50], radio: [78, 66],
-    };
-    const LAYOUTS = {
-        '03.png': { camera: [76, 8], thermometer: [48, 18] },
-        '07.png': { camera: [70, 8], weather: [32, 2], clock: [32, 17], thermometer: [50, 3] },
-        '08.png': { calendar: [4, 3], clock: [24, 3], weather: [24, 17], thermometer: [64, 4], camera: [74, 12] },
-    };
-    const layoutFor = (src) => Object.assign({}, DEFAULT_LAYOUT, LAYOUTS[String(src || '').split('/').pop()] || {});
+    const layoutFor = M.layoutFor;
 
     const IMG = {};
+    const FAILED = new Set();
     let loaded = false;
     const waiting = [];
     let pending = NAMES.length;
     for (const n of NAMES) {
         const im = new Image();
-        im.onload = im.onerror = () => {
+        const settle = () => {
             if (--pending === 0) {
                 loaded = true;
+                if (FAILED.size) console.warn('room sprites failed to load, their objects are skipped:', [...FAILED].join(', '));
                 waiting.splice(0).forEach((f) => f());
             }
         };
+        im.onload = settle;
+        im.onerror = () => { FAILED.add(n); settle(); };
         im.src = IMG_DIR + n + '.png';
         IMG[n] = im;
     }
     const whenLoaded = (f) => (loaded ? f() : waiting.push(f));
+
+    const NEEDS = {
+        camera: ['camera'], clock: ['clock'], calendar: ['calendar', 'font'], thermometer: ['thermometer', 'font'],
+        weather: ['frame', 'weather'], router: ['router'], radio: ['radio'],
+    };
+    const usable = (kind) => NEEDS[kind].every((n) => !FAILED.has(n));
 
     function makeCanvas(w, h) {
         const c = document.createElement('canvas');
@@ -132,7 +130,7 @@
             const known = state.tempC !== null;
             x.fillStyle = known ? RED : '#9aa0aa';
             x.fillRect(5, 12, 7, 4);
-                    const h = Math.round(M.thermoFill(state.tempC) * 11);
+            const h = Math.round(M.thermoFill(state.tempC) * 11);
             if (known && h > 0) x.fillRect(7, 12 - h, 3, h);
             x.fillStyle = '#5c606e';
             x.fillRect(1, 18, 15, 6);
@@ -205,6 +203,21 @@
         return o;
     }
 
+    // True from a press that began on the camera until the finger lifts. Registered after Tamaweb's
+    // own listeners, so App.mouse already holds this event's position.
+    let pressedOnCamera = false;
+    const onPress = () => {
+        const cam = objects.find((o) => o.kind === 'camera' && !o.isRemoved);
+        pressedOnCamera = !!(cam && App.mouse.isInBounds && !cam.hidden &&
+            Object2d.checkAabbCollision({ x: App.mouse.x, y: App.mouse.y, width: 1, height: 1 }, cam.getBoundingBox()));
+    };
+    const onRelease = () => { pressedOnCamera = false; };
+    document.addEventListener('mousedown', onPress);
+    document.addEventListener('touchstart', onPress);
+    document.addEventListener('mouseup', onRelease);
+    document.addEventListener('touchend', onRelease);
+    document.addEventListener('touchcancel', onRelease);
+
     function buildRoom() {
         const scene = App.currentSceneObject;
         if (!scene) return;
@@ -223,25 +236,33 @@
                 },
             });
         };
-        objects.push(dated('calendar', renderers.calendar));
-        objects.push(dated('clock', renderers.clock));
-        objects.push(make('weather', L.weather[0], L.weather[1], () => renderers.weather(state)));
-        objects.push(make('thermometer', L.thermometer[0], L.thermometer[1], () => renderers.thermometer(state)));
-        let tapped = false;
-        objects.push(make('camera', L.camera[0], L.camera[1], () => { const c = makeCanvas(18, 13); c.getContext('2d').drawImage(IMG.camera, 0, 0); return c; }, {
-            onClick: () => {
-                if (tapped) return;
-                tapped = true;
+        const add = (kind, o) => { if (usable(kind)) objects.push(o()); };
+        add('calendar', () => dated('calendar', renderers.calendar));
+        add('clock', () => dated('clock', renderers.clock));
+        add('weather', () => make('weather', L.weather[0], L.weather[1], () => renderers.weather(state)));
+        add('thermometer', () => make('thermometer', L.thermometer[0], L.thermometer[1], () => renderers.thermometer(state)));
+        add('camera', () => {
+            const cam = make('camera', L.camera[0], L.camera[1], () => { const c = makeCanvas(18, 13); c.getContext('2d').drawImage(IMG.camera, 0, 0); return c; });
+            let busy = false;
+            // Set directly rather than through Object2d's onClick config so that a finger dragged
+            // across the camera is neither a tap nor swallowed from the game.
+            cam.onClick = () => {
+                if (busy || !pressedOnCamera) return;
+                busy = true;
+                pressedOnCamera = false;
+                App.mouse.isDown = false;
+                App.preventNextGameplayControl = true;
                 if (App.pet && typeof App.pet.jump === 'function') App.pet.jump();
                 setTimeout(() => {
-                    tapped = false;
+                    busy = false;
                     try { window.AndroidPhone && window.AndroidPhone.openCamera(); } catch (e) { console.warn('openCamera failed', e); }
                 }, CAMERA_DELAY_MS);
-            },
-        }));
+            };
+            return cam;
+        });
         if (!sideUsable()) {
-            objects.push(make('router', L.router[0], L.router[1], () => renderers.router(state)));
-            objects.push(make('radio', L.radio[0], L.radio[1], () => renderers.radio(state)));
+            add('router', () => make('router', L.router[0], L.router[1], () => renderers.router(state)));
+            add('radio', () => make('radio', L.radio[0], L.radio[1], () => renderers.radio(state)));
         }
     }
 
@@ -265,8 +286,8 @@
         const x = el.getContext('2d');
         x.imageSmoothingEnabled = false;
         x.clearRect(0, 0, w, h);
-        x.drawImage(renderers.router(state), Math.floor((w - 16) / 2), 12);
-        x.drawImage(renderers.radio(state), Math.floor((w - 16) / 2), 30);
+        if (usable('router')) x.drawImage(renderers.router(state), Math.floor((w - 16) / 2), 12);
+        if (usable('radio')) x.drawImage(renderers.radio(state), Math.floor((w - 16) / 2), 30);
     }
 
     function applyWeather() {
@@ -278,7 +299,7 @@
 
     function updateFlash() {
         const sky = M.skyFor(state.weather);
-        const want = !!(sky && sky.flash);
+        const want = !!(sky && sky.flash) && !FAILED.has('flash');
         if (want && !flash) {
             let next = 0;
             let until = 0;
@@ -322,13 +343,17 @@
         return r;
     };
 
+    let lastWeather;
     PhoneWorld.onStateChange((s) => {
         state = s;
         if (loaded) {
             refresh();
             updateFlash();
         }
-        if (App.skyWeather && App.currentScene) App.applySky();
+        if (s.weather !== lastWeather && App.skyWeather && App.currentScene) {
+            lastWeather = s.weather;
+            App.applySky();
+        }
     });
     whenLoaded(() => {
         refresh();
