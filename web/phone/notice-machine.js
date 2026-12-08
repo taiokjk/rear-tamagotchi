@@ -2,7 +2,9 @@
 // has a window to tap it, otherwise the pet carries the app's icon to the carousel around the
 // cameras. Nothing here touches the page; every transition takes the wall-clock `now` and returns
 // the effects for notice-world.js to perform. Deadlines are wall-clock (postedAt / now), never
-// timers, so a suspended or throttled page resolves correctly on its next tick.
+// timers, so a suspended or throttled page resolves correctly on its next tick. The window is armed
+// by envelopeShown(): it runs only while the envelope is actually on screen, and envelopeHidden()
+// (a menu or another scene covered it) disarms it, so the next showing gets a full window again.
 (() => {
     const SEEN_MAX = 128;
 
@@ -12,16 +14,16 @@
         const maxQueue = opts.maxQueue ?? 3;
 
         let active = null;
-        let deadline = 0;
+        let deadline = null; // null until the envelope is on screen
         let walking = false;
         let queue = [];
         let clock = 0;
         const carousel = new Map(); // pkg -> {pkg, icon, keys}, oldest slot first
         const known = new Map(); // key -> latest copy of every notice held here
+        const reading = new Map(); // opened from an envelope, still on the phone: filed when the letter closes
         const seen = new Map(); // key -> postedAt of notices the user already opened
 
         const fresh = (n, now) => !(n.postedAt > 0) || now - n.postedAt < windowMs;
-        const windowEnd = (n, now) => (n.postedAt > 0 ? Math.min(n.postedAt, now) : now) + windowMs;
         const slotOf = (key) => { for (const e of carousel.values()) if (e.keys.includes(key)) return e; return null; };
 
         function evict(pkg, fx) {
@@ -58,12 +60,12 @@
         function promote(now, fx) {
             if (active || !queue.length) return;
             active = queue.shift();
-            deadline = now + windowMs;
+            deadline = null;
             walking = false;
             fx.push({ type: 'showEnvelope', notice: active });
         }
 
-        function arrive(n, now, petBusy) {
+        function arrive(n, now) {
             clock = now;
             const fx = [];
             const prev = known.get(n.key);
@@ -71,6 +73,7 @@
                 const reposted = n.postedAt > 0 && n.postedAt > prev.postedAt && fresh(n, now) && slotOf(n.key);
                 if (!reposted) {
                     known.set(n.key, n);
+                    if (reading.has(n.key)) reading.set(n.key, n);
                     if (active && active.key === n.key) active = n;
                     queue = queue.map((q) => (q.key === n.key ? n : q));
                     const e = slotOf(n.key);
@@ -85,7 +88,7 @@
             known.set(n.key, n);
             if (!active) {
                 active = n;
-                deadline = windowEnd(n, now);
+                deadline = null;
                 walking = false;
                 fx.push({ type: 'showEnvelope', notice: n });
             } else if (queue.length < maxQueue) {
@@ -96,9 +99,20 @@
             return fx;
         }
 
+        function envelopeShown(now) {
+            clock = now;
+            if (active && !walking && deadline === null) deadline = now + windowMs;
+            return [];
+        }
+
+        function envelopeHidden() {
+            if (active && !walking) deadline = null;
+            return [];
+        }
+
         function tick(now, petBusy) {
             clock = now;
-            if (!active || walking || now < deadline) return [];
+            if (!active || walking || deadline === null || now < deadline) return [];
             const fx = [];
             const n = active;
             if (petBusy) {
@@ -119,11 +133,21 @@
             const n = active;
             active = null;
             walking = false;
-            known.delete(n.key);
+            reading.set(n.key, n);
             seen.set(n.key, n.postedAt);
             while (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value);
             const fx = [{ type: 'openLetter', notices: [n], index: 0 }, { type: 'hideEnvelope' }];
             promote(now, fx);
+            return fx;
+        }
+
+        /** The letter closed with its notices still on the phone: they go into the carousel, no walk. */
+        function closeLetter() {
+            const fx = [];
+            for (const [key, n] of Array.from(reading)) {
+                reading.delete(key);
+                if (known.has(key) && !slotOf(key) && !(active && active.key === key)) place(n, fx);
+            }
             return fx;
         }
 
@@ -140,6 +164,7 @@
         function removed(key) {
             const fx = [];
             known.delete(key);
+            reading.delete(key);
             seen.delete(key);
             queue = queue.filter((q) => q.key !== key);
             if (active && active.key === key) {
@@ -179,7 +204,7 @@
             };
         }
 
-        return { arrive, tick, tapEnvelope, tapSlot, removed, syncActive, walkDone, state, isWalking: () => walking, notice: (k) => known.get(k) || null };
+        return { arrive, tick, tapEnvelope, tapSlot, closeLetter, envelopeShown, envelopeHidden, removed, syncActive, walkDone, state, isWalking: () => walking, notice: (k) => known.get(k) || null };
     }
 
     /** Where the carousel's slots go, in device pixels: a ring in the lens column, above the blocked band. */
@@ -210,7 +235,18 @@
         return Math.floor(d / 86400000) + ' d ago';
     }
 
-    const api = { createNotices, ringLayout, relativeTime };
+    /**
+     * What became of the walk we started, given the end function we installed and the one the pet
+     * holds now. Another scripted event (mailman, a fall, an activity) replaces it without calling
+     * ours, so the walk is over the moment the pet holds something else.
+     */
+    function walkStatus(ours, current, startedAt, now, maxMs) {
+        if (current !== ours) return 'taken';
+        if (now - startedAt >= maxMs) return 'timeout';
+        return 'running';
+    }
+
+    const api = { createNotices, ringLayout, relativeTime, walkStatus };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else window.NoticeMachine = api;
 })();

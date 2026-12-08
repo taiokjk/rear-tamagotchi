@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 globalThis.window = globalThis;
-const { createNotices, ringLayout, relativeTime } = require('../phone/notice-machine.js');
+const { createNotices, ringLayout, relativeTime, walkStatus } = require('../phone/notice-machine.js');
 
 const mk = (i, pkg = 'pkg.a', extra = {}) => ({ key: 'k' + i, pkg, app: 'App', title: 't' + i, text: '', lines: [], postedAt: 0, icon: '', ...extra });
 const types = (fx) => fx.map((e) => e.type);
@@ -10,7 +10,8 @@ const OLD = { postedAt: 1 }; // far older than the window when it arrives at t=1
 test('tap within window opens letter', () => {
     const m = createNotices();
     const n = mk(1);
-    assert.deepStrictEqual(types(m.arrive(n, 0, false)), ['showEnvelope']);
+    assert.deepStrictEqual(types(m.arrive(n, 0)), ['showEnvelope']);
+    m.envelopeShown(0);
     const fx = m.tapEnvelope(5000);
     assert.deepStrictEqual(types(fx), ['openLetter', 'hideEnvelope']);
     assert.deepStrictEqual(fx[0].notices, [n]);
@@ -21,7 +22,8 @@ test('tap within window opens letter', () => {
 test('no tap walks to carousel', () => {
     const m = createNotices();
     const n = mk(1);
-    m.arrive(n, 0, false);
+    m.arrive(n, 0);
+    m.envelopeShown(0);
     assert.deepStrictEqual(m.tick(7999, false), []);
     const fx = m.tick(8000, false);
     assert.deepStrictEqual(types(fx), ['walkToCarousel']);
@@ -35,7 +37,8 @@ test('no tap walks to carousel', () => {
 test('arrival during busy pet goes to carousel without walk', () => {
     const m = createNotices();
     const n = mk(1);
-    m.arrive(n, 0, true);
+    m.arrive(n, 0);
+    m.envelopeShown(0);
     const fx = m.tick(8000, true);
     assert.deepStrictEqual(types(fx), ['hideEnvelope', 'placeInCarousel']);
     assert.ok(!types(fx).includes('walkToCarousel'));
@@ -44,12 +47,13 @@ test('arrival during busy pet goes to carousel without walk', () => {
 test('timeout uses postedAt not elapsed timers', () => {
     const m = createNotices();
     m.arrive({ ...mk(1), postedAt: 0 }, 0);
+    m.envelopeShown(0);
     assert.deepStrictEqual(types(m.tick(60000)), ['walkToCarousel']);
 });
 
 test('a notice already past its window on arrival is filed without an envelope', () => {
     const m = createNotices();
-    const fx = m.arrive(mk(1, 'pkg.a', OLD), 100000, false);
+    const fx = m.arrive(mk(1, 'pkg.a', OLD), 100000);
     assert.deepStrictEqual(types(fx), ['placeInCarousel']);
     assert.strictEqual(m.state().active, null);
 });
@@ -57,7 +61,7 @@ test('a notice already past its window on arrival is filed without an envelope',
 test('one envelope at a time, overflow goes to carousel', () => {
     const m = createNotices();
     const all = [];
-    for (let i = 0; i < 5; i++) all.push(...m.arrive(mk(i, 'pkg.' + i), 0, false));
+    for (let i = 0; i < 5; i++) all.push(...m.arrive(mk(i, 'pkg.' + i), 0));
     assert.deepStrictEqual(types(all), ['showEnvelope', 'placeInCarousel']);
     assert.strictEqual(m.state().queue.length, 3);
     assert.strictEqual(m.state().carousel[0].pkg, 'pkg.4');
@@ -65,11 +69,13 @@ test('one envelope at a time, overflow goes to carousel', () => {
 
 test('the next queued notice gets its own window once the envelope is resolved', () => {
     const m = createNotices();
-    m.arrive(mk(1, 'pkg.1'), 0, false);
-    m.arrive(mk(2, 'pkg.2'), 0, false);
+    m.arrive(mk(1, 'pkg.1'), 0);
+    m.arrive(mk(2, 'pkg.2'), 0);
+    m.envelopeShown(0);
     const fx = m.tapEnvelope(1000);
     assert.deepStrictEqual(types(fx), ['openLetter', 'hideEnvelope', 'showEnvelope']);
     assert.strictEqual(fx[2].notice.key, 'k2');
+    m.envelopeShown(1000);
     assert.deepStrictEqual(m.tick(8999, false), []);
     assert.deepStrictEqual(types(m.tick(9000, false)), ['walkToCarousel']);
 });
@@ -98,7 +104,8 @@ test('ninth app evicts the oldest slot', () => {
 test('removed before it lands never lands', () => {
     const m = createNotices();
     const n = mk(1);
-    m.arrive(n, 0, false);
+    m.arrive(n, 0);
+    m.envelopeShown(0);
     m.tick(8000, false);
     assert.deepStrictEqual(types(m.removed(n.key)), ['hideEnvelope']);
     assert.deepStrictEqual(m.walkDone(n.key), []);
@@ -180,6 +187,7 @@ test('an opened notice is not filed again when the relay resends it', () => {
     const m = createNotices();
     const n = mk(1, 'pkg.a', { postedAt: 100 });
     m.arrive(n, 100);
+    m.envelopeShown(100);
     m.tapEnvelope(200);
     assert.deepStrictEqual(m.arrive(n, 300), []);
     assert.deepStrictEqual(m.arrive(n, 50000), []);
@@ -212,4 +220,89 @@ test('relativeTime', () => {
     assert.strictEqual(relativeTime(1000, 1000 + 5 * 60000), '5 min ago');
     assert.strictEqual(relativeTime(1000, 1000 + 3 * 3600000), '3 h ago');
     assert.strictEqual(relativeTime(1000, 1000 + 2 * 86400000), '2 d ago');
+});
+
+test('arrival while the envelope cannot be drawn is not filed on the timer', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    assert.deepStrictEqual(m.tick(8000, true), []);
+    assert.deepStrictEqual(m.tick(60000, true), []);
+    assert.deepStrictEqual(m.tick(60000, false), []);
+    assert.strictEqual(m.state().active.key, 'k1');
+});
+
+test('the window runs from when the envelope is shown', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.envelopeShown(10000);
+    assert.deepStrictEqual(m.tick(17999, false), []);
+    assert.deepStrictEqual(types(m.tick(18000, false)), ['walkToCarousel']);
+});
+
+test('tap within the window after being shown opens the letter', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.envelopeShown(10000);
+    assert.deepStrictEqual(types(m.tapEnvelope(17000)), ['openLetter', 'hideEnvelope']);
+});
+
+test('hiding the envelope (menu, other scene) disarms the window; showing again re-arms a full one', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.envelopeShown(0);
+    m.envelopeHidden();
+    assert.deepStrictEqual(m.tick(60000, false), []);
+    m.envelopeShown(60000);
+    assert.deepStrictEqual(m.tick(67999, false), []);
+    assert.deepStrictEqual(types(m.tick(68000, false)), ['walkToCarousel']);
+});
+
+test('showing again while the window runs does not extend it', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.envelopeShown(0);
+    m.envelopeShown(5000);
+    assert.deepStrictEqual(types(m.tick(8000, false)), ['walkToCarousel']);
+});
+
+test('a notice queued behind a hidden envelope waits; busy pet files it only once shown', () => {
+    const m = createNotices();
+    m.arrive(mk(1, 'pkg.1'), 0);
+    m.envelopeShown(0);
+    m.arrive(mk(2, 'pkg.2'), 0);
+    assert.deepStrictEqual(types(m.tick(8000, true)), ['hideEnvelope', 'placeInCarousel', 'showEnvelope']);
+    assert.deepStrictEqual(m.tick(60000, true), []);
+    m.envelopeShown(60000);
+    assert.deepStrictEqual(types(m.tick(68000, true)), ['hideEnvelope', 'placeInCarousel']);
+});
+
+test('Close puts the opened notice into the carousel without a walk', () => {
+    const m = createNotices();
+    const n = mk(1);
+    m.arrive(n, 0);
+    m.envelopeShown(0);
+    m.tapEnvelope(1000);
+    assert.strictEqual(m.state().carousel.length, 0);
+    assert.deepStrictEqual(m.closeLetter(), [{ type: 'placeInCarousel', pkg: n.pkg }]);
+    assert.deepStrictEqual(m.state().carousel[0].keys, ['k1']);
+    assert.deepStrictEqual(m.closeLetter(), []);
+});
+
+test('Dismiss removes the opened notice, so closing the letter files nothing', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.envelopeShown(0);
+    m.tapEnvelope(1000);
+    m.removed('k1');
+    assert.deepStrictEqual(m.closeLetter(), []);
+    assert.strictEqual(m.state().carousel.length, 0);
+});
+
+test('walkStatus tells a takeover from a running walk and a timeout', () => {
+    const ours = () => {};
+    assert.strictEqual(walkStatus(ours, ours, 0, 1000, 20000), 'running');
+    assert.strictEqual(walkStatus(ours, () => {}, 0, 1000, 20000), 'taken');
+    assert.strictEqual(walkStatus(ours, null, 0, 1000, 20000), 'taken');
+    assert.strictEqual(walkStatus(ours, ours, 0, 20000, 20000), 'timeout');
+    assert.strictEqual(walkStatus(ours, () => {}, 0, 99999, 20000), 'taken');
 });

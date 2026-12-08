@@ -6,7 +6,7 @@
 (() => {
     // App and Object2d are top-level consts in Tamaweb's classic scripts: globals, but not on window.
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.NoticeMachine || !window.PhoneWorld || !PhoneWorld.onNoticesChange) return;
-    const { createNotices, ringLayout, relativeTime } = window.NoticeMachine;
+    const { createNotices, ringLayout, relativeTime, walkStatus } = window.NoticeMachine;
 
     const TICK_MS = 250;
     const ENVELOPE = { w: 22, h: 16, x: 37, y: 30 };
@@ -53,6 +53,13 @@
         if (App.haveAnyDisplays && App.haveAnyDisplays()) return true;
         if (letter) return true;
         return false;
+    }
+
+    // The envelope can be drawn only in the home scene with nothing open over it; the machine's
+    // tap window runs only while it is.
+    function canShow() {
+        return !!App.scene && App.currentScene === App.scene.home && !!App.currentSceneObject &&
+            !(App.haveAnyDisplays && App.haveAnyDisplays()) && !letter;
     }
 
     // ---- envelope -----------------------------------------------------------------------------
@@ -111,8 +118,8 @@
 
     function showEnvelope(notice) {
         removeEnvelope();
+        if (!canShow()) { machine.envelopeHidden(); return; }
         const scene = App.currentSceneObject;
-        if (!scene || App.currentScene !== App.scene.home) return;
         const icon = new Image();
         const o = new Object2d({
             x: ENVELOPE.x, y: -ENVELOPE.h, z: App.constants.ACTIVE_PET_Z + 0.2, parent: scene,
@@ -137,6 +144,7 @@
         if (notice.icon) icon.src = notice.icon;
         envelopeObj = o;
         envelopeFor = notice.key;
+        machine.envelopeShown(Date.now());
         const pet = App.pet;
         if (!petBusy() && pet) {
             try {
@@ -153,7 +161,7 @@
             machine.walkDone(notice.key).forEach((e) => perform([e]));
             return;
         }
-        const w = { key: notice.key, finished: false, prevSpeed: pet.speedOverride, timer: null };
+        const w = { key: notice.key, notice, finished: false, prevSpeed: pet.speedOverride, ours: null, startedAt: Date.now() };
         walk = w;
         const o = envelopeObj;
         o.onDraw = (me) => {
@@ -163,24 +171,39 @@
             me.y = pet.y + (pet.additionalY || 0) + cell * 0.3;
         };
         const end = () => finishWalk(w, notice);
-        w.timer = setTimeout(() => { try { pet.stopScriptedState(); } catch (e) { /* ends below */ } end(); }, WALK_MAX_MS + 2000);
         pet.speedOverride = WALK_SPEED;
         pet.stopMove();
         pet.targetX = 0;
         const driver = Pet.scriptedEventDrivers && Pet.scriptedEventDrivers.moveCheck;
         pet.triggerScriptedState('moving', WALK_MAX_MS, false, true, end, driver ? driver.bind({ pet }) : undefined);
+        // triggerScriptedState wraps `end`; the wrapper is what the pet holds while the walk is ours.
+        w.ours = pet.scriptedEventOnEndFn;
+    }
+
+    // Another scripted event (mailman, a fall, an activity) replaces ours without calling it. When the
+    // pet holds something else the walk is over: file the icon and give the speed back, and leave
+    // the other event alone.
+    function checkWalk() {
+        const w = walk;
+        const pet = App.pet;
+        if (!w || w.finished || !pet) return;
+        const st = walkStatus(w.ours, pet.scriptedEventOnEndFn, w.startedAt, Date.now(), WALK_MAX_MS);
+        if (st === 'taken') finishWalk(w, w.notice);
+        else if (st === 'timeout') {
+            try { pet.stopScriptedState(); } catch (e) { console.warn('could not stop the walk', e); }
+            finishWalk(w, w.notice);
+        }
     }
 
     function cancelWalk() {
         if (!walk) return;
         const w = walk;
         walk = null;
-        clearTimeout(w.timer);
         w.finished = true;
         const pet = App.pet;
         if (pet) {
             pet.speedOverride = w.prevSpeed;
-            if (pet.isDuringScriptedState && pet.isDuringScriptedState()) pet.stopScriptedState();
+            if (w.ours && pet.scriptedEventOnEndFn === w.ours) pet.stopScriptedState();
         }
         document.querySelectorAll('.notice-fly[data-key]').forEach((f) => { if (f.dataset.key === w.key) f.remove(); });
     }
@@ -188,7 +211,6 @@
     function finishWalk(w, notice) {
         if (w.finished) return;
         w.finished = true;
-        clearTimeout(w.timer);
         const pet = App.pet;
         if (pet) pet.speedOverride = w.prevSpeed;
         if (walk !== w) return;
@@ -307,10 +329,13 @@
         return letter.keys.map((k) => held.get(k)).filter(Boolean);
     }
 
+    // Closing a letter without dismissing it leaves the notice on the phone, so it goes into the
+    // carousel (no walk) rather than out of the pet's world.
     function closeLetter() {
         letter = null;
         if (letterEl) letterEl.remove();
         letterEl = null;
+        perform(machine.closeLetter());
     }
 
     function ensureLetterEl() {
@@ -432,13 +457,18 @@
     function ensureEnvelope() {
         const a = machine.state().active;
         if (!a || machine.isWalking()) return;
-        if (envelopeObj && !envelopeObj.isRemoved && envelopeFor === a.key && envelopeObj.parent === App.currentSceneObject) return;
-        if (App.currentScene !== App.scene.home || !App.currentSceneObject) { removeEnvelope(); return; }
-        showEnvelope(a);
+        const intact = envelopeObj && !envelopeObj.isRemoved && envelopeFor === a.key && envelopeObj.parent === App.currentSceneObject;
+        if (!canShow()) {
+            if (envelopeObj) removeEnvelope();
+            machine.envelopeHidden();
+            return;
+        }
+        if (!intact) showEnvelope(a);
     }
 
     setInterval(() => {
         try {
+            checkWalk();
             const fx = machine.tick(Date.now(), petBusy());
             perform(fx);
             ensureEnvelope();
