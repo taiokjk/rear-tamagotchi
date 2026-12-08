@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 globalThis.window = globalThis;
-const { createNotices, ringLayout, relativeTime, walkStatus } = require('../phone/notice-machine.js');
+const { createNotices, carouselSlots, relativeTime, walkStatus } = require('../phone/notice-machine.js');
 
 const mk = (i, pkg = 'pkg.a', extra = {}) => ({ key: 'k' + i, pkg, app: 'App', title: 't' + i, text: '', lines: [], postedAt: 0, icon: '', ...extra });
 const types = (fx) => fx.map((e) => e.type);
@@ -194,20 +194,21 @@ test('an opened notice is not filed again when the relay resends it', () => {
     assert.strictEqual(m.state().carousel.length, 0);
 });
 
-test('ringLayout keeps eight 48px+ slots inside the lens column and above the blocked band', () => {
-    for (const g of [
-        { widthPx: 976, heightPx: 596, cutoutPx: 300, bottomBlockedPx: 93 },
-        { widthPx: 976, heightPx: 596, cutoutPx: 300, bottomBlockedPx: 93, lensCxPx: 20, lensCyPx: 590 },
-        { widthPx: 976, heightPx: 596, cutoutPx: 260, bottomBlockedPx: 93, lensCyPx: 0 },
-    ]) {
-        const r = ringLayout(g);
-        assert.strictEqual(r.positions.length, 8);
+test('carouselSlots keeps eight 48px+ slots clear of the lenses, inside the column and above the blocked band', () => {
+    const lenses = [{ cx: 145, cy: 143, r: 133 }, { cx: 141, cy: 444, r: 134 }];
+    const base = { widthPx: 976, heightPx: 596, cutoutPx: 300, cornerPx: 40, bottomBlockedPx: 93 };
+    for (const [g, want] of [[base, 8], [{ ...base, lenses }, 8], [{ ...base, widthPx: 900, heightPx: 560 }, null]]) {
+        const r = carouselSlots(g);
+        if (want) assert.strictEqual(r.positions.length, want);
+        assert.ok(r.positions.length >= 1);
         assert.ok(r.size >= 48);
+        const ls = g.lenses || (g.widthPx === 976 ? lenses : [0.24, 0.745].map((f) => ({ cx: g.cutoutPx / 2, cy: g.heightPx * f, r: g.cutoutPx * 0.44 })));
         for (const p of r.positions) {
             assert.ok(p.x >= 0 && p.x + r.size <= g.cutoutPx, JSON.stringify(p));
             assert.ok(p.y >= 0 && p.y + r.size <= g.heightPx - g.bottomBlockedPx, JSON.stringify(p));
+            for (const l of ls) assert.ok(Math.hypot(p.x + r.size / 2 - l.cx, p.y + r.size / 2 - l.cy) >= l.r + r.size / 2 + 3, 'on a lens ' + JSON.stringify(p));
         }
-        for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
+        for (let i = 0; i < r.positions.length; i++) for (let j = i + 1; j < r.positions.length; j++) {
             const a = r.positions[i], b = r.positions[j];
             assert.ok(Math.abs(a.x - b.x) >= r.size || Math.abs(a.y - b.y) >= r.size, `slots ${i} and ${j} overlap`);
         }

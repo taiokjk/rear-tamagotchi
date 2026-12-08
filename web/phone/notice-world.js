@@ -6,7 +6,7 @@
 (() => {
     // App and Object2d are top-level consts in Tamaweb's classic scripts: globals, but not on window.
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.NoticeMachine || !window.PhoneWorld || !PhoneWorld.onNoticesChange) return;
-    const { createNotices, ringLayout, relativeTime, walkStatus } = window.NoticeMachine;
+    const { createNotices, carouselSlots, relativeTime, walkStatus } = window.NoticeMachine;
 
     const TICK_MS = 250;
     const ENVELOPE = { w: 22, h: 16, x: 37, y: 30 };
@@ -258,7 +258,7 @@
     function currentRing() {
         const g = PhoneWorld.geometry || { widthPx: 976, heightPx: 596, cutoutPx: 300, bottomBlockedPx: 93 };
         const dpr = window.devicePixelRatio || 1;
-        const ring = ringLayout(g, 8);
+        const ring = carouselSlots(g, 8);
         return {
             css: ring.positions.map((p) => ({ x: p.x / dpr, y: p.y / dpr })),
             sizeCss: ring.size / dpr,
@@ -286,7 +286,7 @@
         for (const [pkg, s] of have) if (!live.has(pkg)) s.remove();
         for (const entry of list) {
             const i = slotIndexFor(entry.pkg, true);
-            const pos = layout.css[i];
+            const pos = layout.css[i % layout.css.length];
             let s = have.get(entry.pkg);
             const isNew = !s;
             if (!s) {

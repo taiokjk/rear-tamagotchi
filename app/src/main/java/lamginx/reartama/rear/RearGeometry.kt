@@ -7,8 +7,9 @@ import kotlin.math.roundToInt
 /**
  * The rear display as it really is, in its own pixels: its size, the lens column at its left
  * ([cutoutPx], the cutout's left inset), its corner radius and its density. The 17 Pro's is
- * 904x572, 296, 97 and 450 ([PRO17], measured); the Pro Max's is 976x596 and the rest not
- * measured. Read once — the rear's size does not change — and the one place the shell takes
+ * 904x572, 296, 97 and 450 ([PRO17], measured); the Pro Max's is 976x596; the rest of its geometry is not
+ * measured, and its two lens circles were only estimated from a photo (they live in
+ * web/phone/geometry.js and need a device check). Read once — the rear's size does not change — and the one place the shell takes
  * any of it from.
  *
  * TWO SPACES, and this is the bridge. Everything a finger meets — the camera-close gestures — is

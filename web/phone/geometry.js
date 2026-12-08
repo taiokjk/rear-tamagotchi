@@ -5,7 +5,10 @@ window.PhoneWorld = window.PhoneWorld || {};
 
 (() => {
     const GAME = 96;
-    const FALLBACK = { widthPx: 976, heightPx: 596, cutoutPx: 300, cornerPx: 40, bottomBlockedPx: 93 };
+    const FALLBACK = { widthPx: 976, heightPx: 596, cutoutPx: 300, cornerPx: 40, bottomBlockedPx: 93,
+        // Lens circles in device px, estimated (about 8 px) from a photo of the 18 Pro Max; needs a device check.
+        lenses: [{ cx: 145, cy: 143, r: 133 }, { cx: 141, cy: 444, r: 134 }],
+    };
     const GAP = 4;
 
     function scaleFor(g) {
@@ -16,7 +19,11 @@ window.PhoneWorld = window.PhoneWorld || {};
         try {
             if (window.AndroidPhone && typeof window.AndroidPhone.geometry === 'function') {
                 const g = JSON.parse(window.AndroidPhone.geometry());
-                if (g && g.widthPx > 0 && g.heightPx > 0) return Object.assign({}, FALLBACK, g);
+                if (g && g.widthPx > 0 && g.heightPx > 0) {
+                    const merged = Object.assign({}, FALLBACK, g);
+                    if (!g.lenses && (g.widthPx !== FALLBACK.widthPx || g.heightPx !== FALLBACK.heightPx)) delete merged.lenses;
+                    return merged;
+                }
             }
         } catch (e) {
             console.warn('geometry unavailable, using the fallback', e);
@@ -35,7 +42,8 @@ window.PhoneWorld = window.PhoneWorld || {};
     }
 
     function layout(geometry) {
-        const g = Object.assign({}, FALLBACK, geometry || readGeometry());
+        const g = geometry ? Object.assign({}, FALLBACK, geometry) : readGeometry();
+        if (geometry && !geometry.lenses && (g.widthPx !== FALLBACK.widthPx || g.heightPx !== FALLBACK.heightPx)) delete g.lenses;
         const dpr = window.devicePixelRatio || 1;
         const scale = scaleFor(g);
         const css = (px) => px / dpr + 'px';

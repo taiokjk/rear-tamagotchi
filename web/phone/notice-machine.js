@@ -207,23 +207,65 @@
         return { arrive, tick, tapEnvelope, tapSlot, closeLetter, envelopeShown, envelopeHidden, removed, syncActive, walkDone, state, isWalking: () => walking, notice: (k) => known.get(k) || null };
     }
 
-    /** Where the carousel's slots go, in device pixels: a ring in the lens column, above the blocked band. */
-    function ringLayout(g, count = 8) {
-        const size = 60;
-        const pad = 6;
+    // Measured from a photo of the 18 Pro Max (about 8 px off); web/phone/geometry.js carries the same table.
+    const LENSES_976 = [{ cx: 145, cy: 143, r: 133 }, { cx: 141, cy: 444, r: 134 }];
+
+    function lensesFor(g) {
+        if (Array.isArray(g.lenses) && g.lenses.length) return g.lenses;
+        if (g.widthPx === 976 && g.heightPx === 596) return LENSES_976;
+        const r = g.cutoutPx * 0.44;
+        return [0.24, 0.745].map((f) => ({ cx: g.cutoutPx / 2, cy: g.heightPx * f, r }));
+    }
+
+    // Slots at this size, walked around each lens (upper first) at the radius that leaves `margin` clear of
+    // the glass; `start` rotates where the walk begins so the greedy pick can be retried for a better fit.
+    function walkSlots(g, lenses, size, margin, gap, start, dir) {
         const half = size / 2;
-        const blocked = g.bottomBlockedPx ?? 93;
-        const lastY = g.heightPx - blocked;
-        const radius = Math.max(40, Math.min(110, g.cutoutPx / 2 - half - pad));
-        const cx = Math.min(Math.max(g.lensCxPx ?? g.cutoutPx / 2, radius + half + pad), g.cutoutPx - radius - half - pad);
-        const wantY = g.lensCyPx ?? g.heightPx / 2;
-        const cy = Math.min(Math.max(wantY, radius + half + pad), lastY - radius - half - pad);
-        const positions = [];
-        for (let i = 0; i < count; i++) {
-            const a = (i * 2 * Math.PI) / count - Math.PI / 2;
-            positions.push({ x: Math.round(cx + radius * Math.cos(a) - half), y: Math.round(cy + radius * Math.sin(a) - half) });
+        const lastY = g.heightPx - (g.bottomBlockedPx ?? 93);
+        const corner = g.cornerPx ?? 40;
+        const chosen = [];
+        for (const L of (dir < 0 ? lenses.slice().reverse() : lenses)) {
+            const rad = L.r + margin + half;
+            for (let deg = 0; deg < 360; deg += 1) {
+                const a = ((dir * deg + start) * Math.PI) / 180;
+                const x = Math.round(L.cx + rad * Math.cos(a) - half);
+                const y = Math.round(L.cy + rad * Math.sin(a) - half);
+                if (x < 0 || y < 0 || x + size > g.cutoutPx || y + size > lastY) continue;
+                const cx = x + half, cy = y + half;
+                // slots are round-cornered, so only their centre has to be inside the display's rounded corner
+                if (cx < corner && cy < corner && Math.hypot(corner - cx, corner - cy) > corner) continue;
+                if (lenses.some((l) => Math.hypot(cx - l.cx, cy - l.cy) < l.r + margin + half - 0.5)) continue;
+                if (chosen.some((p) => Math.abs(p.x - x) < size + gap && Math.abs(p.y - y) < size + gap)) continue;
+                chosen.push({ x, y });
+            }
         }
-        return { size, radius, cx, cy, positions };
+        return chosen;
+    }
+
+    /**
+     * Where the carousel's slots go, in device pixels (top-left corners): in the pockets of free panel
+     * around the camera lenses, never on them. Size 52 is tried before 48 and never goes below 48. The
+     * result is ordered by distance to the middle of the waist between the lenses, at the column's inner
+     * edge, so the first apps fill the waist beside the game and later ones spill into the corners.
+     */
+    function carouselSlots(g, count = 8) {
+        const lenses = lensesFor(g);
+        const waist = { x: g.cutoutPx, y: (lenses[0].cy + lenses[lenses.length - 1].cy) / 2 };
+        let best = { size: 48, positions: [] };
+        for (const [size, margin] of [[52, 4], [48, 6]]) {
+            let found = [];
+            for (const dir of [1, -1]) {
+                for (let start = 0; start < 360 && found.length < count; start += 1) {
+                    const got = walkSlots(g, lenses, size, margin, 2, start, dir);
+                    if (got.length > found.length) found = got;
+                }
+            }
+            if (found.length >= count) { best = { size, positions: found.slice(0, count) }; break; }
+            if (found.length > best.positions.length) best = { size, positions: found };
+        }
+        best.positions.sort((a, b) => Math.hypot(a.x + best.size / 2 - waist.x, a.y + best.size / 2 - waist.y)
+            - Math.hypot(b.x + best.size / 2 - waist.x, b.y + best.size / 2 - waist.y));
+        return best;
     }
 
     function relativeTime(postedAt, now) {
@@ -246,7 +288,7 @@
         return 'running';
     }
 
-    const api = { createNotices, ringLayout, relativeTime, walkStatus };
+    const api = { createNotices, carouselSlots, ringLayout: carouselSlots, relativeTime, walkStatus };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else window.NoticeMachine = api;
 })();
