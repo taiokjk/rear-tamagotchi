@@ -308,3 +308,60 @@ test('walkStatus tells a takeover from a running walk and a timeout', () => {
     assert.strictEqual(walkStatus(ours, ours, 0, 20000, 20000), 'timeout');
     assert.strictEqual(walkStatus(ours, () => {}, 0, 99999, 20000), 'taken');
 });
+
+test('same-app notices share one envelope; joining restarts the window', () => {
+    const m = createNotices();
+    assert.deepStrictEqual(types(m.arrive(mk(1), 0)), ['showEnvelope']);
+    m.envelopeShown(0);
+    const fx = m.arrive(mk(2), 5000);
+    assert.deepStrictEqual(fx, [{ type: 'updateEnvelope', notice: mk(2), count: 2 }]);
+    assert.deepStrictEqual(m.tick(12999, false), []);
+    assert.deepStrictEqual(types(m.tick(13000, false)), ['walkToCarousel']);
+    m.arrive(mk(3), 13500);
+    const done = m.walkDone('k3');
+    assert.deepStrictEqual(done, [{ type: 'placeInCarousel', pkg: 'pkg.a' }, { type: 'placeInCarousel', pkg: 'pkg.a' }, { type: 'placeInCarousel', pkg: 'pkg.a' }]);
+    assert.deepStrictEqual(m.state().carousel[0].keys, ['k1', 'k2', 'k3']);
+});
+
+test('a queued app groups too, without using extra queue room', () => {
+    const m = createNotices();
+    m.arrive(mk(1, 'pkg.1'), 0);
+    m.arrive(mk(2, 'pkg.2'), 0);
+    m.arrive(mk(3, 'pkg.2'), 0);
+    assert.strictEqual(m.state().queue.length, 1);
+    assert.deepStrictEqual(m.state().queueCounts, [2]);
+    m.envelopeShown(0);
+    const fx = m.tapEnvelope(1000);
+    assert.strictEqual(fx[2].type, 'showEnvelope');
+    assert.strictEqual(fx[2].count, 2);
+});
+
+test('tapping a group opens all its notices newest first', () => {
+    const m = createNotices();
+    m.arrive(mk(1, 'pkg.a', { postedAt: 10 }), 20);
+    m.arrive(mk(2, 'pkg.a', { postedAt: 12 }), 20);
+    m.arrive(mk(3, 'pkg.a', { postedAt: 11 }), 20);
+    m.envelopeShown(20);
+    const fx = m.tapEnvelope(21);
+    assert.deepStrictEqual(fx[0].notices.map((n) => n.key), ['k2', 'k3', 'k1']);
+    assert.strictEqual(m.state().active, null);
+});
+
+test('busy pet files the whole group in the carousel', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.arrive(mk(2), 0);
+    m.envelopeShown(0);
+    m.tick(8000, true);
+    assert.deepStrictEqual(m.state().carousel[0].keys, ['k1', 'k2']);
+});
+
+test('removing one grouped notice shrinks the envelope; the last one hides it', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.arrive(mk(2), 0);
+    m.envelopeShown(0);
+    assert.deepStrictEqual(m.removed('k2'), [{ type: 'updateEnvelope', notice: mk(1), count: 1 }]);
+    assert.deepStrictEqual(types(m.removed('k1')), ['hideEnvelope']);
+    assert.strictEqual(m.state().active, null);
+});

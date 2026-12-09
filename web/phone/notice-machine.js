@@ -13,10 +13,11 @@
         const slots = opts.slots ?? 8;
         const maxQueue = opts.maxQueue ?? 3;
 
-        let active = null;
+        let active = null; // the newest notice of the envelope on screen
+        let members = []; // every notice grouped on that envelope (same pkg), oldest first
         let deadline = null; // null until the envelope is on screen
         let walking = false;
-        let queue = [];
+        let queue = []; // waiting envelopes, one per app: {pkg, members}
         let clock = 0;
         const carousel = new Map(); // pkg -> {pkg, icon, keys}, oldest slot first
         const known = new Map(); // key -> latest copy of every notice held here
@@ -57,12 +58,16 @@
             }
         }
 
+        const setActive = (group) => { members = group.members; active = members[members.length - 1]; };
+        const swap = (list, n) => list.map((q) => (q.key === n.key ? n : q));
+        const sizeFx = () => ({ type: 'updateEnvelope', notice: active, count: members.length });
+
         function promote(now, fx) {
             if (active || !queue.length) return;
-            active = queue.shift();
+            setActive(queue.shift());
             deadline = null;
             walking = false;
-            fx.push({ type: 'showEnvelope', notice: active });
+            fx.push({ type: 'showEnvelope', notice: active, count: members.length });
         }
 
         function arrive(n, now) {
@@ -74,8 +79,11 @@
                 if (!reposted) {
                     known.set(n.key, n);
                     if (reading.has(n.key)) reading.set(n.key, n);
-                    if (active && active.key === n.key) active = n;
-                    queue = queue.map((q) => (q.key === n.key ? n : q));
+                    if (active && members.some((m) => m.key === n.key)) {
+                        members = swap(members, n);
+                        if (active.key === n.key) active = n;
+                    }
+                    queue.forEach((g) => { g.members = swap(g.members, n); });
                     const e = slotOf(n.key);
                     if (e && n.icon) e.icon = n.icon;
                     return fx;
@@ -86,13 +94,21 @@
             if (seen.has(n.key) && n.postedAt <= seen.get(n.key)) return fx;
             if (!fresh(n, now)) { place(n, fx); return fx; }
             known.set(n.key, n);
-            if (!active) {
-                active = n;
+            const waiting = queue.find((g) => g.pkg === n.pkg);
+            if (active && active.pkg === n.pkg) {
+                members = members.concat(n);
+                if (!walking) active = n; // a walk in progress keeps the notice it set out with
+                if (!walking && deadline !== null) deadline = now + windowMs;
+                fx.push(sizeFx());
+            } else if (waiting) {
+                waiting.members.push(n);
+            } else if (!active) {
+                setActive({ pkg: n.pkg, members: [n] });
                 deadline = null;
                 walking = false;
-                fx.push({ type: 'showEnvelope', notice: n });
+                fx.push({ type: 'showEnvelope', notice: n, count: 1 });
             } else if (queue.length < maxQueue) {
-                queue.push(n);
+                queue.push({ pkg: n.pkg, members: [n] });
             } else {
                 place(n, fx);
             }
@@ -116,9 +132,11 @@
             const fx = [];
             const n = active;
             if (petBusy) {
+                const all = members;
                 active = null;
+                members = [];
                 fx.push({ type: 'hideEnvelope' });
-                place(n, fx);
+                all.forEach((m) => place(m, fx));
                 promote(now, fx);
             } else {
                 walking = true;
@@ -130,13 +148,16 @@
         function tapEnvelope(now) {
             clock = now;
             if (!active) return [];
-            const n = active;
+            const all = members.map((m, i) => ({ m, i })).sort((a, b) => (b.m.postedAt - a.m.postedAt) || (b.i - a.i)).map((x) => x.m);
             active = null;
+            members = [];
             walking = false;
-            reading.set(n.key, n);
-            seen.set(n.key, n.postedAt);
+            for (const n of all) {
+                reading.set(n.key, n);
+                seen.set(n.key, n.postedAt);
+            }
             while (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value);
-            const fx = [{ type: 'openLetter', notices: [n], index: 0 }, { type: 'hideEnvelope' }];
+            const fx = [{ type: 'openLetter', notices: all, index: 0 }, { type: 'hideEnvelope' }];
             promote(now, fx);
             return fx;
         }
@@ -146,7 +167,7 @@
             const fx = [];
             for (const [key, n] of Array.from(reading)) {
                 reading.delete(key);
-                if (known.has(key) && !slotOf(key) && !(active && active.key === key)) place(n, fx);
+                if (known.has(key) && !slotOf(key) && !members.some((m) => m.key === key)) place(n, fx);
             }
             return fx;
         }
@@ -166,12 +187,19 @@
             known.delete(key);
             reading.delete(key);
             seen.delete(key);
-            queue = queue.filter((q) => q.key !== key);
-            if (active && active.key === key) {
-                active = null;
-                walking = false;
-                fx.push({ type: 'hideEnvelope' });
-                promote(clock, fx);
+            queue.forEach((g) => { g.members = g.members.filter((q) => q.key !== key); });
+            queue = queue.filter((g) => g.members.length);
+            if (active && members.some((m) => m.key === key)) {
+                members = members.filter((m) => m.key !== key);
+                if (!members.length) {
+                    active = null;
+                    walking = false;
+                    fx.push({ type: 'hideEnvelope' });
+                    promote(clock, fx);
+                } else {
+                    active = members[members.length - 1];
+                    fx.push(sizeFx());
+                }
             }
             detach(key, fx);
             return fx;
@@ -186,12 +214,13 @@
         }
 
         function walkDone(key) {
-            if (!active || !walking || active.key !== key) return [];
-            const n = active;
+            if (!active || !walking) return [];
+            const all = members;
             active = null;
+            members = [];
             walking = false;
             const fx = [];
-            place(n, fx);
+            all.forEach((m) => place(m, fx));
             promote(clock, fx);
             return fx;
         }
@@ -199,7 +228,9 @@
         function state() {
             return {
                 active,
-                queue: queue.slice(),
+                queue: queue.map((g) => g.members[g.members.length - 1]),
+                activeCount: members.length,
+                queueCounts: queue.map((g) => g.members.length),
                 carousel: Array.from(carousel.values()).map((e) => ({ pkg: e.pkg, icon: e.icon, keys: e.keys.slice() })),
             };
         }

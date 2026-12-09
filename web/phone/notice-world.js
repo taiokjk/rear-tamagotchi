@@ -15,7 +15,7 @@
     const FLY_MS = 650;
     const IMG_DIR = '../phone/img/';
 
-    const machine = createNotices({ windowMs: 12000, slots: 8, maxQueue: 3 });
+    const machine = createNotices({ windowMs: 8000, slots: 8, maxQueue: 3 });
     const store = () => PhoneWorld.notices();
 
     const sprites = {};
@@ -92,6 +92,8 @@
     // The sender's icon sits on the closed envelope as a DOM seal at device resolution, so a logo is
     // crisp; it follows the in-canvas envelope and never takes touches.
     let seal = null;
+    let sealBadge = null;
+    let sealCount = 1;
     let sealRaf = 0;
     const SEAL_CX = 11;
     const SEAL_CY = 8.5;
@@ -102,11 +104,11 @@
         if (!seal) return;
         const o = envelopeObj;
         const canvas = App.drawer && App.drawer.canvas;
-        if (!o || o.isRemoved || o.hidden || (walk && walk.key === envelopeFor) || !canvas) { seal.hidden = true; }
+        if (!o || o.isRemoved || o.hidden || (walk && walk.key === envelopeFor) || !canvas) { seal.hidden = true; sealBadge.hidden = true; }
         else {
             const r = canvas.getBoundingClientRect();
             const k = r.width / canvas.width;
-            if (!r.width || !Number.isFinite(o.x) || !Number.isFinite(o.y)) seal.hidden = true;
+            if (!r.width || !Number.isFinite(o.x) || !Number.isFinite(o.y)) { seal.hidden = true; sealBadge.hidden = true; }
             else {
                 const d = SEAL_GAME_PX * k;
                 seal.hidden = false;
@@ -114,16 +116,24 @@
                 seal.style.fontSize = Math.round(d * 0.5) + 'px';
                 seal.style.left = (r.left + (o.x + SEAL_CX) * k - d / 2) + 'px';
                 seal.style.top = (r.top + (o.y + SEAL_CY) * k - d / 2) + 'px';
+                sealBadge.hidden = sealCount <= 1;
+                sealBadge.textContent = String(sealCount);
+                sealBadge.style.left = (parseFloat(seal.style.left) + d * 0.72) + 'px';
+                sealBadge.style.top = (parseFloat(seal.style.top) - d * 0.3) + 'px';
             }
         }
         sealRaf = requestAnimationFrame(placeSeal);
     }
 
-    function showSeal(notice) {
+    function showSeal(notice, count) {
         hideSeal();
+        sealCount = count || 1;
         seal = el('div', 'notice-seal');
+        sealBadge = el('div', 'notice-badge notice-seal-count');
+        sealBadge.hidden = true;
         PhoneWorld.showLogo(seal, notice);
         document.body.appendChild(seal);
+        document.body.appendChild(sealBadge);
         placeSeal();
     }
 
@@ -131,7 +141,9 @@
         if (sealRaf) cancelAnimationFrame(sealRaf);
         sealRaf = 0;
         if (seal) seal.remove();
+        if (sealBadge) sealBadge.remove();
         seal = null;
+        sealBadge = null;
     }
 
     function removeEnvelope() {
@@ -163,7 +175,7 @@
     document.addEventListener('touchend', onRelease);
     document.addEventListener('touchcancel', onRelease);
 
-    function showEnvelope(notice) {
+    function showEnvelope(notice, count) {
         removeEnvelope();
         if (!canShow()) { machine.envelopeHidden(); return; }
         const scene = App.currentSceneObject;
@@ -180,7 +192,7 @@
             },
         });
         o.image = drawEnvelope(notice, null, false);
-        showSeal(notice);
+        showSeal(notice, count);
         o.onClick = () => {
             if (!pressedOnEnvelope) return;
             pressedOnEnvelope = false;
@@ -200,6 +212,14 @@
                 if (typeof pet.showThought === 'function') pet.showThought('thought_exclaim', undefined, 3000);
             } catch (e) { console.warn('pet could not react to the envelope', e); }
         }
+    }
+
+    // A same-app notice joined (or left) the envelope on screen: the newest one now speaks for it.
+    function updateEnvelope(notice, count) {
+        if (!envelopeObj || envelopeObj.isRemoved) return;
+        envelopeFor = notice.key;
+        sealCount = count || 1;
+        if (seal) PhoneWorld.showLogo(seal, notice);
     }
 
     // ---- the walk -----------------------------------------------------------------------------
@@ -346,7 +366,7 @@
                 s.addEventListener('click', (ev) => { ev.stopPropagation(); perform(machine.tapSlot(entry.pkg)); });
                 for (const t of ['mousedown', 'mouseup', 'touchstart', 'touchend']) s.addEventListener(t, (ev) => ev.stopPropagation());
                 s.appendChild(el('span', 'notice-slot-icon'));
-                s.appendChild(el('span', 'notice-slot-count'));
+                s.appendChild(el('span', 'notice-badge notice-slot-count'));
                 host.appendChild(s);
             }
             s.style.left = pos.x + 'px';
@@ -393,6 +413,7 @@
         root.id = 'notice-letter';
         root.setAttribute('role', 'dialog');
         for (const t of ['mousedown', 'mouseup', 'touchstart', 'touchend', 'mousemove', 'touchmove']) root.addEventListener(t, (ev) => ev.stopPropagation());
+        wireSwipe(root);
         document.body.appendChild(root);
         letterEl = root;
         return root;
@@ -458,6 +479,25 @@
         close.addEventListener('click', closeLetter);
         actions.append(open, dismiss, close);
         root.appendChild(actions);
+        if (list.length > 1) root.dataset.paged = '1';
+    }
+
+    // Swipe left/right on the letter body pages through the notices (left = older); a mostly
+    // vertical drag is the body scrolling and is left alone.
+    function wireSwipe(root) {
+        let x0 = null, y0 = 0;
+        root.addEventListener('touchstart', (ev) => { const t = ev.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
+        root.addEventListener('touchend', (ev) => {
+            if (x0 === null || !letter) return;
+            const t = ev.changedTouches[0];
+            const dx = t.clientX - x0, dy = t.clientY - y0;
+            x0 = null;
+            if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+            const next = letter.index + (dx < 0 ? 1 : -1);
+            if (next < 0 || next >= letter.keys.length) return;
+            letter.index = next;
+            renderLetter();
+        });
     }
 
     function openLetter(notices, index) {
@@ -470,7 +510,8 @@
         for (const e of effects) {
             try {
                 switch (e.type) {
-                    case 'showEnvelope': showEnvelope(e.notice); break;
+                    case 'showEnvelope': showEnvelope(e.notice, e.count); break;
+                    case 'updateEnvelope': updateEnvelope(e.notice, e.count); break;
                     case 'hideEnvelope': cancelWalk(); removeEnvelope(); break;
                     case 'walkToCarousel': startWalk(e.notice); break;
                     case 'openLetter': openLetter(e.notices, e.index); break;
@@ -511,7 +552,7 @@
             machine.envelopeHidden();
             return;
         }
-        if (!intact) showEnvelope(a);
+        if (!intact) showEnvelope(a, machine.state().activeCount);
     }
 
     setInterval(() => {

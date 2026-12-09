@@ -115,22 +115,27 @@ body { position: relative; }
     color: #fff;
     pointer-events: none;
 }
-.notice-slot-count {
-    position: absolute;
-    right: -2px;
-    bottom: -2px;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 5px;
+.notice-badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
     box-sizing: border-box;
-    border-radius: 11px;
+    border-radius: 9px;
+    border: 2px solid #1d1410;
     background: #d8434b;
     color: #fff;
-    font: bold 14px/22px sans-serif;
+    font: bold 12px/14px sans-serif;
     text-align: center;
     pointer-events: none;
 }
-.notice-slot-count[hidden] { display: none; }
+/* Centred on the slot's rim at the top-right (45 deg), so it sits outside the logo disc. */
+.notice-slot-count {
+    position: absolute;
+    left: calc(85% - 9px);
+    top: calc(15% - 9px);
+}
+.notice-seal-count { position: fixed; z-index: 21; }
+.notice-badge[hidden] { display: none; }
 
 .notice-fly {
     position: fixed;
@@ -305,3 +310,100 @@ body { position: relative; }
     height: var(--rear-usable);
     max-height: var(--rear-usable);
 }
+
+/* ===== main menu (labelled grid) =====
+   Compact panel of labelled tiles instead of a full-screen grid, so the room and pet stay visible.
+   Colours come from Tamaweb theme variables; only grids whose items carry a label get this. */
+.screen-wrapper > .generic-grid-container.labelled-grid {
+    --mm-tile-w: 92px;
+    --mm-tile-h: 80px;
+    --mm-gap: 8px;
+    --mm-pad: 10px;
+    --mm-panel-w: calc(3 * var(--mm-tile-w) + 2 * var(--mm-gap) + 2 * var(--mm-pad));
+    left: calc(var(--rear-play-left) - var(--rear-left) + (var(--rear-play-width) - var(--mm-panel-w)) / 2);
+    top: 6px;
+    width: var(--mm-panel-w);
+    height: auto;
+    gap: var(--mm-gap);
+    padding: var(--mm-pad);
+    align-content: flex-start;
+    overflow: visible;
+    background: var(--prim-clr-b-bg);
+    border: 2px solid var(--prim-clr-b-border);
+    border-bottom-width: 4px;
+    border-radius: 14px;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18), 0 0 0 3px rgba(255, 255, 255, 0.35);
+}
+
+.labelled-grid .grid-item.labelled {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    width: var(--mm-tile-w);
+    height: var(--mm-tile-h);
+    padding: 7px 4px 6px;
+    justify-content: flex-start;
+    gap: 3px;
+    min-width: 0;
+    min-height: 0;
+    font-size: 15px;
+    color: var(--prim-clr-b-text);
+    text-shadow: 1px 1px 0 var(--prim-clr-b-text-shadow);
+    background: color-mix(in srgb, var(--prim-clr-b-bg) 55%, white);
+    border: 2px solid var(--prim-clr-b-border);
+    border-bottom-width: 4px;
+    border-radius: 10px;
+    transition: transform 0.06s;
+}
+
+.labelled-grid .grid-item.labelled::before {
+    top: 7px;
+    left: 50%;
+    width: 40px;
+    height: 40px;
+    margin-left: -20px;
+    box-shadow: inset -4px 8px rgba(255, 255, 255, 0.2);
+}
+
+.labelled-grid .grid-item.labelled:hover:before {
+    outline: none;
+    background-color: initial;
+}
+
+.labelled-grid .grid-item.labelled:hover:after,
+.labelled-grid .grid-item.labelled:active:after,
+.labelled-grid .grid-item.labelled:focus-within:after {
+    display: none;
+}
+
+.labelled-grid .grid-item-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    font-size: 22px;
+    color: #fff;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.labelled-grid .grid-item-label {
+    font-size: 15px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.labelled-grid .grid-item.labelled:active {
+    transform: translateY(2px) scale(0.96);
+    border-bottom-width: 2px;
+    background: color-mix(in srgb, var(--prim-clr-b-bg) 85%, var(--prim-clr-b-border));
+}
+
+.labelled-grid .grid-item.labelled .badge {
+    margin: 3px;
+}
+
+.labelled-grid .grid-item.labelled.back-btn::before {
+    background: var(--prim-clr-a);
+}
+/* ===== end main menu ===== */
