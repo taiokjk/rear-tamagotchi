@@ -106,18 +106,10 @@ s.px(4, 0, GREY)
 s.px(11, 0, GREY)
 s.save('calendar.png')
 
-# thermometer, 11x15: slim tube and bulb; mercury and the temperature label are drawn at runtime
-s = Sheet(11, 15)
-s.box(4, 0, 3, 6, K, W)
-s.box(3, 4, 5, 5, K, W)
-s.px(5, 4, W)
+# thermometer, 13x7: a dark plate; the temperature (3x5 font, tinted by how warm it is) is drawn at runtime
+s = Sheet(13, 7)
+s.box(0, 0, 13, 7, K, (47, 51, 66, 255))
 s.save('thermometer.png')
-
-# picture frame for the weather, 11x11 (the 11x11 weather art is shown cropped to 9x9)
-s = Sheet(11, 11)
-s.box(0, 0, 11, 11, K, WOOD)
-s.box(1, 1, 9, 9, DWOOD, (150, 200, 235, 255))
-s.save('frame.png')
 
 # router, 16x12
 s = Sheet(16, 12)

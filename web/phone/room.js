@@ -6,7 +6,7 @@
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.WorldModel || !window.PhoneWorld) return;
     const M = window.WorldModel;
     const IMG_DIR = '../phone/img/';
-    const NAMES = ['camera', 'clock', 'calendar', 'thermometer', 'table', 'frame', 'weather', 'router', 'radio', 'flash', 'font'];
+    const NAMES = ['camera', 'clock', 'calendar', 'thermometer', 'table', 'weather', 'router', 'radio', 'flash', 'font'];
     const WALL_Z = App.constants.BACKGROUND_Z + 0.5;
     const CAMERA_DELAY_MS = 400;
     const PLAY_X = 51;
@@ -43,7 +43,7 @@
 
     const NEEDS = {
         camera: ['camera'], clock: ['clock', 'font'], table: ['table'], calendar: ['calendar', 'font'], thermometer: ['thermometer', 'font'],
-        weather: ['frame', 'weather'], router: ['router'], radio: ['radio'],
+        weather: ['weather'], router: ['router'], radio: ['radio'],
     };
     const usable = (kind) => NEEDS[kind].every((n) => !FAILED.has(n));
 
@@ -139,25 +139,17 @@
         weather(state) {
             const c = makeCanvas(11, 11);
             const x = c.getContext('2d');
-            x.drawImage(IMG.frame, 0, 0);
             const i = state.weather in WEATHER_FRAME ? WEATHER_FRAME[state.weather] : 6;
-            x.drawImage(IMG.weather, i * 11 + 1, 1, 9, 9, 1, 1, 9, 9);
+            x.drawImage(IMG.weather, i * 11, 0, 11, 11, 0, 0, 11, 11);
             return c;
         },
         thermometer(state) {
-            const c = makeCanvas(11, 15);
+            const c = makeCanvas(13, 7);
             const x = c.getContext('2d');
             x.drawImage(IMG.thermometer, 0, 0);
-            const known = state.tempC !== null;
-            x.fillStyle = known ? RED : '#9aa0aa';
-            x.fillRect(4, 5, 3, 3);
-            const h = Math.round(M.thermoFill(state.tempC) * 4);
-            if (known && h > 0) x.fillRect(5, 5 - h, 1, h);
-            x.fillStyle = '#2f3342';
-            x.fillRect(0, 9, 11, 6);
-            let label = M.tempLabel(state.tempC, state.unit);
-            if (textWidth(label, 1) > 11) label = label.replace('°', '');
-            drawCentered(x, label, 5.5, 10, WHITE);
+            const t = state.tempC;
+            const color = t === null ? '#9aa0aa' : t < 10 ? '#8fd0ff' : t >= 28 ? '#ff7a6a' : WHITE;
+            drawCentered(x, M.tempLabel(state.tempC, state.unit), 6.5, 1, color);
             return c;
         },
         router(state) {

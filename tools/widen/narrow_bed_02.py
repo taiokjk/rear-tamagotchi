@@ -1,42 +1,36 @@
-"""Narrows the bed in house/02.png by removing whole columns that repeat their right-hand neighbour
-(flat mattress, headboard and shadow, never the legs or the hump's steps), then fills the freed
-columns on the right with the wall as it is just beyond the bed. Idempotent only from the original:
-reads tools/widen/originals/02.png."""
+"""Narrows the bed in house/02.png to ~52 px. The headboard hump (rows 31..HUMP_END) is copied pixel for pixel from
+the source art and only slid left by SHIFT, so its stepped outline is exactly the original's (never reshaped,
+mirrored or stretched). Below it the body loses CUT whole full-height columns that repeat their right-hand
+neighbour (flat mattress/base), spread evenly, and the wall right of the bed is restored.
+Reads originals/02_wide_before_bed.png."""
 import os
 from PIL import Image
 HERE = os.path.dirname(__file__)
 SRC = os.path.join(HERE, 'originals', '02_wide_before_bed.png')
 DST = os.path.join(HERE, '..', '..', 'Tamaweb', 'resources', 'img', 'background', 'house', '02.png')
-Y0, Y1 = 31, 66          # bed rows, hump top to leg bottom
-X0, X1 = 56, 127         # bed columns
-KEEP_FROM = 62
-CUT = 22
+Y1, HUMP_END = 66, 43
+X0, X1 = 56, 127
+HL = 66
+CUT, SHIFT = 20, 10
 im = Image.open(SRC).convert('RGBA')
-col = lambda x: tuple(im.getpixel((x, y)) for y in range(Y0, Y1 + 1))
-runs, x = [], KEEP_FROM
-while x < X1:
-    s = x
-    while x + 1 <= X1 and col(x + 1) == col(s):
-        x += 1
-    if x > s:
-        runs.append((s, x))
-    x += 1
-removable = [c for s, e in runs for c in range(s, e)]
-# take evenly from each run, longest first, keeping every run's last column
-cut, k = set(), 0
-pool = [list(range(s, e)) for s, e in runs]
-while len(cut) < CUT and any(pool):
-    for p in sorted(pool, key=len, reverse=True):
-        if p and len(cut) < CUT:
-            cut.add(p.pop(0 if k % 2 else -1)); k += 1
-keep = [x for x in range(X0, X1 + 1) if x not in cut]
 out = im.copy()
+Y0 = HUMP_END + 1
+wall = lambda y: im.getpixel((X1 + 2, y))
+col = lambda x: tuple(im.getpixel((x, y)) for y in range(Y0, Y1 + 1))
+cands = [x for x in range(62, 125) if col(x) == col(x + 1)]
+step = len(cands) / CUT
+cut = {cands[int(i * step + step / 2)] for i in range(CUT)}
+keep = [x for x in range(X0, X1 + 1) if x not in cut]
 for i, sx in enumerate(keep):
     for y in range(Y0, Y1 + 1):
         out.putpixel((X0 + i, y), im.getpixel((sx, y)))
-fill = X1 + 2
 for x in range(X0 + len(keep), X1 + 1):
     for y in range(Y0, Y1 + 1):
-        out.putpixel((x, y), im.getpixel((fill, y)))
+        out.putpixel((x, y), im.getpixel((X1 + 2, y)))
+hump = {(x, y): im.getpixel((x, y)) for y in range(31, HUMP_END + 1) for x in range(HL, X1 + 1) if im.getpixel((x, y)) != wall(y)}
+for (x, y) in hump:
+    out.putpixel((x, y), wall(y))
+for (x, y), p in hump.items():
+    out.putpixel((x - SHIFT, y), p)
 out.save(DST)
-print('cut', sorted(cut), 'new width', len(keep), 'old', X1 - X0 + 1)
+print(sorted(cut), len(keep))

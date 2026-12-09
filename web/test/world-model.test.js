@@ -93,7 +93,7 @@ const BOTTOM_BLOCKED_NATIVE = Math.ceil(93 / 6); // the rear's bottom 93 px at t
 const KINDS = ['calendar', 'clock', 'weather', 'thermometer', 'camera', 'router', 'radio'];
 const ALL = KINDS.concat('table');
 // Furniture and fixtures of the main room (02.png) that wall objects must keep clear of: [x, y, w, h].
-const ROOM_02_FIXED = { door: [40, 15, 24, 60], window: [106, 5, 36, 25], picture: [147, 8, 12, 15], bed: [56, 30, 52, 37], nightstand: [131, 42, 15, 25] };
+const ROOM_02_FIXED = { door: [40, 15, 24, 60], window: [106, 5, 36, 25], picture: [147, 8, 12, 15], bed: [56, 44, 52, 23], hump1: [56, 31, 33, 4], hump2: [56, 35, 37, 2], hump3: [56, 37, 43, 3], hump4: [56, 40, 52, 4], nightstand: [131, 42, 15, 25] };
 
 const layouts = () => [['DEFAULT_LAYOUT', M.layoutFor('')]].concat(
     Object.keys(M.LAYOUTS).map((file) => [file, M.layoutFor('resources/img/background/house/' + file)]));
