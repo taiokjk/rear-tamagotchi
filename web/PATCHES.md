@@ -33,3 +33,12 @@
 
 ## Notifications (Task 11)
 - `notice-machine.js` (pure state machine) and `notice-world.js` (envelope, walk, ring, letter) are injected after `notices.js`, before `phone-world.js`. Notice text is rendered only via textContent.
+
+## Widened engine (wide game, phase 1)
+- Canvas is 162x96 art px (972x576 device px at scale 6, device x 2..974, y 10..586). Art x 0..50 is the scenery strip by the lenses (no pet, NPC, item or tap target); the play area is art x 51..161.
+- `Tamaweb/src/PlayArea.js` (`{X: 51, width: 111}`, UMD) is the single source of truth. `'NN%'` x-positions, pet/animal wander, spawn, NPC move-in/out, egg and grime resolve against it (`Drawer` flag `usePlayArea`).
+- Scene backgrounds that are 162 wide draw at x 0. 96-wide art draws at x 51 and `web/phone/backdrop.js` extends the edges (fallback). Scrolling and non-square backgrounds are unchanged. Fixed-layout activities and minigames stay 96 wide, centred in the play area (`PlayArea.x + 7`); post canvas stays 96.
+- Menus, lists, sliders, prompts and the notice letter are confined to the play area by `rear.css` (`--rear-play-left`, `--rear-play-width`).
+- Furniture saved before the widening is shifted +51 once (own storage flag `furnitureWide`); edit mode clamps x to the play area.
+- The phone layer (calendar, clock, weather, thermometer, camera, router, radio, envelope) is placed in room art coordinates by `world-model.js`; `#phone-side` is gone.
+- Home `02` and `furnishable/02` are painted wide with `tools/widen/`; `tools/widen/shots.js` is the Puppeteer screenshot and layout audit.

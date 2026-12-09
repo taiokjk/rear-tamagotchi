@@ -9,8 +9,12 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
 
 ## What the room shows
 
-- **Background**: the room is extended to fill the whole rear display. The pet still stays right
-  of the cameras.
+- **Background**: the game is now 162x96 art px wide (it was 96x96), drawn at integer scale 6 across the
+  rear display. The first 51 px beside the cameras are scenery only; the pet, visitors and menus use the
+  play area to the right (111 px). There is no side panel any more: the phone items sit in the room itself.
+  Only the home room (`02`, plain and furnishable) is painted wide so far. Other scenes show their
+  original 96 art in the play area with the edges extended by `backdrop.js` until they are repainted
+  (`tools/widen/`).
 - **Camera**: an item on the shelf. Tapping it opens the phone's camera app on the **rear** display.
   The tap area has a fingertip-sized margin around the camera.
 - **Notifications**: a notification arrives as a closed envelope with the app's icon on it. Tap it within 12 seconds to read the
@@ -20,7 +24,7 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
   **front** screen with the keyboard. Done sends the text to the pet; Cancel or back cancels it.
   Needs Shizuku running; otherwise it falls back to a plain start, which Android may block.
 - **Status**: time and date on the wall calendar and clock, weather as a picture, temperature on a
-  thermometer, Wi-Fi as a router and cellular signal as a radio prop beside the room.
+  thermometer, Wi-Fi as a router and cellular signal as a radio prop, all inside the room.
 - **Lock screen privacy**: while the phone is locked by a credential (secure lock), a notification
   that is not marked public shows only its app name and icon, plus any public text the app chose to show on the lock screen. Swipe-only locks
   count as unlocked.
