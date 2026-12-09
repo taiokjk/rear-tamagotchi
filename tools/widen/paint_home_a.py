@@ -545,7 +545,105 @@ def paint_07(furn):
             r.put(x, y, c)
     return r.save()
 
-ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05, "06": paint_06, "07": paint_07}
+
+# ------------------------------------------------------------------------------------------------ 08
+def paint_08(furn):
+    r = Room("08", furn)
+    o = r.o
+    a_c, b_c = (62, 23, 55, 255), (53, 20, 48, 255)
+    blue, web = (47, 54, 122, 255), (80, 66, 154, 255)
+    pink, base_c = (210, 67, 147, 255), (57, 22, 59, 255)
+    dot = (97, 58, 129, 255)
+    w_out, w_mid, w_hi = (29, 34, 86, 255), (45, 52, 115, 255), (67, 72, 119, 255)
+    w_sill, w_sill2 = (18, 22, 52, 255), (82, 86, 123, 255)
+
+    def stripe(xo, y):
+        return b_c if (xo - y + 1) % 8 < 3 else a_c
+
+    def floor(xo, y):
+        return o(80 + (xo - 80) % 8, 53 + (y - 53) % 8)
+
+    # ---- left strip
+    for x in range(OLD_X):
+        xo = x - OLD_X
+        for y in range(0, 48):
+            r.put(x, y, stripe(xo, y))
+        r.put(x, 48, base_c)
+        for y in range(49, H):
+            r.put(x, y, floor(xo, y))
+    # bushes along the left edge: the clipped bush of the original continues, same knit texture, new silhouette
+    def bush(xo, y, reach):
+        return o(xo % 9, y % 12 if y >= 0 else 0)
+    for xo in range(-17, 0):
+        x = xo + OLD_X
+        for y in range(0, 20):
+            if -xo <= 17 - max(0, (y - 8)) * 1.5:
+                r.put(x, y, bush(xo, y, 17))
+        for y in range(38, 63):
+            if -xo <= 12 - abs(y - 50) * 0.5:
+                r.put(x, y, bush(xo, y, 12))
+    for xo in range(-14, 0):
+        x = xo + OLD_X
+        for y in range(84, 96):
+            if -xo <= 14 - (95 - y) * 0.6:
+                r.put(x, y, bush(xo, y, 14))
+    # a small back-wall window (same frame colours and glass as the original's, one pane taller)
+    for xo, in ((x,) for x in range(-38, -18)):
+        pass
+    x0, x1, y0, y1 = -39, -22, 6, 30
+    xm = (x0 + x1) // 2
+    for xo in range(x0, x1 + 1):
+        x = xo + OLD_X
+        for y in range(y0, y1 + 1):
+            kx, ky = min(xo - x0, x1 - xo), min(y - y0, y1 - y)
+            if kx == 0 or ky == 0:
+                c = w_out
+            elif kx <= 1 or ky <= 1:
+                c = w_mid
+            elif xo == xm or xo == xm + 1:
+                c = w_hi if xo == xm else w_out
+            elif y in (y0 + 12, y0 + 13):
+                c = w_hi if y == y0 + 12 else w_out
+            else:
+                c = CLEAR
+            r.put(x, y, c)
+    for xo in range(x0 - 1, x1 + 2):
+        r.put(xo + OLD_X, y1 + 1, w_sill)
+        r.put(xo + OLD_X, y1 + 2, w_sill if xo in (x0 - 1, x1 + 1) else w_sill2)
+
+    # ---- right strip
+    for xo in range(96, 111):
+        x = xo + OLD_X
+        for y in range(0, 48):
+            r.put(x, y, stripe(xo, y))
+        r.put(x, 48, base_c)
+        for y in range(49, H):
+            r.put(x, y, floor(xo, y))
+    # the original's right edge shows a bush mass (pink + dark knit) in the top right and a flower bush in the corner
+    for xo in range(96, 107):
+        x = xo + OLD_X
+        for y in range(0, 24):
+            if o(88 + (xo - 96) % 8, y) != stripe(88 + (xo - 96) % 8, y) or xo < 100:
+                r.put(x, y, o(86 + (xo - 96) % 9, y))
+    # rug: edge falls one row per two columns, dotted fill every 8 columns on alternating rows
+    for xo in range(96, 111):
+        x = xo + OLD_X
+        top = 74 + (xo - 90) // 2
+        for y in range(top, H):
+            c = pink
+            if (y - 60) % 4 == 0 and (xo + 4 * ((y - 60) // 4 % 2)) % 8 == 0:
+                c = dot
+            r.put(x, y, c)
+    # corner bush (original at x 82..95, y 77..95 is clipped): carry the knit texture across with a vertical-period shift
+    for xo in range(96, 111):
+        x = xo + OLD_X
+        for y in range(77, H):
+            src = o(82 + (xo - 82) % 14, y)
+            if src not in (pink, dot) and (xo - 96) < 15 - (y - 77) // 2 + 3:
+                r.put(x, y, src)
+    return r.save()
+
+ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05, "06": paint_06, "07": paint_07, "08": paint_08}
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
