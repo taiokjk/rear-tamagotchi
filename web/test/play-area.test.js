@@ -1,0 +1,38 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const P = require('../../Tamaweb/src/PlayArea.js');
+
+test('resolveX maps percentages into the play area', () => {
+    assert.strictEqual(P.resolveX('0%'), 51);
+    assert.strictEqual(P.resolveX('100%'), 162);
+    assert.strictEqual(P.resolveX('50%'), 106.5);
+});
+
+test('resolveX passes absolute numbers through', () => {
+    assert.strictEqual(P.resolveX(20), 20);
+});
+
+test('clampX keeps an item inside the play area', () => {
+    assert.strictEqual(P.clampX(40, 16), 51);
+    assert.strictEqual(P.clampX(200, 16), 146);
+    assert.strictEqual(P.clampX(100, 16), 100);
+});
+
+test('centreX centres a width in the play area', () => {
+    assert.strictEqual(P.centreX(96), 58.5);
+});
+
+test('bgPlacement: 96 art sits at x 51, 162 art fills the canvas', () => {
+    assert.deepStrictEqual(P.bgPlacement(96, 96), { x: 51, width: 96, wide: false });
+    assert.deepStrictEqual(P.bgPlacement(162, 96), { x: 0, width: 162, wide: true });
+});
+
+test('constants', () => {
+    assert.deepStrictEqual([P.X, P.WIDTH, P.ART, P.HEIGHT, P.OLD_X, P.OLD], [51, 111, 162, 96, 51, 96]);
+});
+
+test('isFixedBackground: only 96x96 and 162x96 are placed; scrolling art is not', () => {
+    assert.ok(P.isFixedBackground(96, 96));
+    assert.ok(P.isFixedBackground(162, 96));
+    for (const [w, h] of [[960, 96], [766, 764], [288, 96], [240, 240]]) assert.ok(!P.isFixedBackground(w, h));
+});

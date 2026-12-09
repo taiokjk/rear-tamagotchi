@@ -276,9 +276,9 @@ const App = {
         // creating game objects
         App.background = new Object2d({
             image: null,
-            x: 0,
+            x: PlayArea.OLD_X,
             y: 0,
-            width: 96,
+            width: PlayArea.OLD,
             height: 96,
             z: App.constants.BACKGROUND_Z,
             noPreload: Boolean(App.mods.length),
@@ -349,6 +349,8 @@ const App = {
             ],
             x: 0,
             y: 0,
+            width: PlayArea.ART,
+            height: PlayArea.HEIGHT,
             z: 99999,
             composite: "destination-over",
             static: true,
@@ -359,6 +361,7 @@ const App = {
             ],
             x: 0,
             y: 0,
+            tileX: true,
             z: 999,
             composite: "source-atop",
             opacity: 1,
@@ -370,6 +373,7 @@ const App = {
             ],
             x: 0,
             y: 0,
+            tileX: true,
             z: 999.1,
             composite: "xor",
             static: true,
@@ -2134,12 +2138,32 @@ const App = {
         if (scene.foodsX) App.foods.x = scene.foodsX;
         if (scene.foodsY) App.foods.y = scene.foodsY;
         App.background.setImg(scene.image, true);
+        App.placeBackground();
 
         if (scene.onLoad) {
             scene.onLoad(onLoadArg);
         }
 
         this.applySky();
+    },
+    placeBackground() {
+        const bg = App.background;
+        const apply = () => {
+            const w = bg.image?.naturalWidth || bg.image?.width;
+            const h = bg.image?.naturalHeight || bg.image?.height;
+            if (!w) return false;
+            if (PlayArea.isFixedBackground(w, h)) {
+                const place = PlayArea.bgPlacement(w, h);
+                bg.x = place.x;
+                bg.width = place.width;
+            } else {
+                bg.x = 0;
+                bg.width = PlayArea.OLD;
+            }
+            return true;
+        };
+        if (apply() && bg.image.complete) return;
+        bg.image?.addEventListener?.("load", apply, { once: true });
     },
     reloadScene(noPositionChange) {
         App.setScene(App.currentScene, noPositionChange);

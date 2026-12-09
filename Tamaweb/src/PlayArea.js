@@ -1,0 +1,35 @@
+(function (root, factory) {
+    const api = factory();
+    if (typeof module !== "undefined" && module.exports) module.exports = api;
+    else root.PlayArea = api;
+})(typeof window !== "undefined" ? window : globalThis, function () {
+    const X = 51;
+    const WIDTH = 111;
+    const ART = 162;
+    const HEIGHT = 96;
+    const OLD_X = 51;
+    const OLD = 96;
+
+    function resolveX(v) {
+        if (typeof v === "string" && v.indexOf("%") >= 0) {
+            return X + (parseFloat(v) / 100) * WIDTH;
+        }
+        return v;
+    }
+    function clampX(x, w) {
+        return Math.min(Math.max(x, X), X + WIDTH - w);
+    }
+    function centreX(w) {
+        return X + (WIDTH - w) / 2;
+    }
+    function bgPlacement(imgW, imgH) {
+        if (imgW === ART) return { x: 0, width: ART, wide: true };
+        return { x: OLD_X, width: OLD, wide: false };
+    }
+    // true for images the engine places itself (square 96 or 162x96); others scroll
+    function isFixedBackground(imgW, imgH) {
+        return (imgW === OLD && imgH === OLD) || (imgW === ART && imgH === HEIGHT);
+    }
+
+    return { X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, isFixedBackground };
+});

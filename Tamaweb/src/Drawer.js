@@ -92,14 +92,13 @@ class Drawer {
                 let width = object.spritesheet
                     ? object.spritesheet.cellSize
                     : object.width || object.image.width;
+                const xPercent = Number(
+                    object.x.toString().slice(0, object.x.toString().length - 1),
+                );
                 object.x =
-                    this.getRelativePositionX(
-                        Number(
-                            object.x
-                                .toString()
-                                .slice(0, object.x.toString().length - 1),
-                        ),
-                    ) -
+                    (this.bounds.width === PlayArea.ART
+                        ? PlayArea.resolveX(`${xPercent}%`)
+                        : this.getRelativePositionX(xPercent)) -
                     width / 2;
             }
             if (object.y?.toString().indexOf("%") >= 0) {
@@ -279,6 +278,17 @@ class Drawer {
                 object.width || image.width,
                 object.height || image.height,
             );
+        } else if (object.tileX) {
+            const tileWidth = object.width || image.width;
+            for (let tx = x; tx < this.bounds.width; tx += tileWidth) {
+                this.context.drawImage(
+                    image,
+                    tx,
+                    y,
+                    tileWidth,
+                    object.height || image.height,
+                );
+            }
         } else {
             this.context.drawImage(
                 image,
