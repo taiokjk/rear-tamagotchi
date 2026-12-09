@@ -207,29 +207,26 @@
     // on the canvas' inline onclick; these listeners are on window in the capture phase, which runs
     // before every one of those regardless of registration order, and stopImmediatePropagation()
     // keeps the gesture from reaching them at all.
-    const TAP_SLOP_DEVICE_PX = 24;
-    const TAIL_MS = 700;
-    const DOWN = ['pointerdown', 'touchstart', 'mousedown'];
-    const MOVE = ['pointermove', 'touchmove', 'mousemove'];
-    const UP = ['pointerup', 'touchend', 'mouseup'];
-    const CANCEL = ['pointercancel', 'touchcancel'];
-    let gesture = null;
-    let tailUntil = 0;
+    const DOWN = { pointerdown: 'pointer', touchstart: 'touch', mousedown: 'mouse' };
+    const MOVE = { pointermove: 'pointer', touchmove: 'touch', mousemove: 'mouse' };
+    const UP = { pointerup: 'pointer', touchend: 'touch', mouseup: 'mouse' };
+    const CANCEL = { pointercancel: 'pointer', touchcancel: 'touch' };
     let camBusy = false;
 
-    const pointOf = (e) => {
-        const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]) || e;
-        return { x: t.clientX, y: t.clientY };
-    };
+    function eventOf(e, src) {
+        const dpr = window.devicePixelRatio || 1;
+        if (src === 'touch') {
+            const list = e.changedTouches && e.changedTouches.length ? e.changedTouches : e.touches || [];
+            return { src, dpr, points: [...list].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY })) };
+        }
+        const id = src === 'pointer' ? e.pointerId : 'mouse';
+        return { src, dpr, points: [{ id, x: e.clientX, y: e.clientY }] };
+    }
 
     function menuOpen() {
         const wrap = document.querySelector('.screen-wrapper');
-        if (!wrap) return false;
-        return [...wrap.children].some((el) => {
-            if (el.tagName === 'CANVAS' || el.classList.contains('full-device-overlay') ||
-                el.classList.contains('save-indicator') || el.classList.contains('ringing-phone')) return false;
-            return el.style.display !== 'none' && el.hidden !== true;
-        });
+        if (!wrap || !window.CameraTap) return false;
+        return window.CameraTap.overlayOpen(wrap.children, (el) => window.getComputedStyle(el));
     }
 
     function cameraTapArea() {
@@ -269,59 +266,27 @@
         }, CAMERA_DELAY_MS);
     }
 
+    const gesture = window.CameraTap ? window.CameraTap.createGesture({ hit: hitsCamera, busy: () => camBusy, slopPx: 24, idleMs: 5000, tailMs: 700 }) : null;
     const opts = { capture: true, passive: false };
-    for (const type of DOWN) {
-        window.addEventListener(type, (e) => {
-            const p = pointOf(e);
-            if (gesture && Date.now() - gesture.at < 5000) {
-                swallow(e);
-                return;
-            }
-            if (Date.now() < tailUntil && hitsCamera(p)) {
-                swallow(e);
-                return;
-            }
-            if (!hitsCamera(p)) return;
-            gesture = { x: p.x, y: p.y, at: Date.now(), cancelled: camBusy };
-            swallow(e);
-        }, opts);
-    }
-    for (const type of MOVE) {
-        window.addEventListener(type, (e) => {
-            if (!gesture) return;
-            const p = pointOf(e);
-            const dpr = window.devicePixelRatio || 1;
-            if (Math.hypot(p.x - gesture.x, p.y - gesture.y) * dpr > TAP_SLOP_DEVICE_PX) gesture.cancelled = true;
-            swallow(e);
-        }, opts);
-    }
-    for (const type of UP) {
-        window.addEventListener(type, (e) => {
-            if (!gesture) {
-                if (Date.now() < tailUntil) swallow(e);
-                return;
-            }
-            const p = pointOf(e);
-            const dpr = window.devicePixelRatio || 1;
-            const near = Math.hypot(p.x - gesture.x, p.y - gesture.y) * dpr <= TAP_SLOP_DEVICE_PX;
-            const ok = !gesture.cancelled && near;
-            gesture = null;
-            tailUntil = Date.now() + TAIL_MS;
-            swallow(e);
-            if (ok) openCamera();
-        }, opts);
-    }
-    for (const type of CANCEL) {
-        window.addEventListener(type, (e) => {
-            if (!gesture) return;
-            gesture = null;
-            tailUntil = Date.now() + TAIL_MS;
-            swallow(e);
-        }, opts);
-    }
+    const bind = (types, method) => {
+        for (const type of Object.keys(types)) {
+            window.addEventListener(type, (e) => {
+                if (!gesture) return;
+                const r = gesture[method](eventOf(e, types[type]));
+                if (r.swallow) swallow(e);
+                if (r.open) openCamera();
+            }, opts);
+        }
+    };
+    bind(DOWN, 'down');
+    bind(MOVE, 'move');
+    bind(UP, 'up');
+    bind(CANCEL, 'cancel');
     window.addEventListener('click', (e) => {
-        if (gesture || Date.now() < tailUntil) swallow(e);
+        if (gesture && gesture.click({ src: 'click', dpr: window.devicePixelRatio || 1, points: [{ id: 'mouse', x: e.clientX, y: e.clientY }] }).swallow) swallow(e);
     }, opts);
+    window.addEventListener('blur', () => gesture && gesture.reset());
+    document.addEventListener('visibilitychange', () => gesture && gesture.reset());
 
     function buildRoom() {
         const scene = App.currentSceneObject;

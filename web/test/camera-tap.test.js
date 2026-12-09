@@ -45,3 +45,109 @@ test('cameraHit returns null when a menu is open', () => {
     const a = { x: 10, y: 10, width: 28, height: 28 };
     assert.strictEqual(T.cameraHit({ x: 20, y: 20 }, a, true), false);
 });
+
+const WM = require('../phone/world-model.js');
+const boxOf = (layout, kind) => ({ x: layout[kind][0], y: layout[kind][1], width: WM.SIZES[kind][0], height: WM.SIZES[kind][1] });
+
+test('tapArea for every layout: no overlap, inside 96x96, >= 24 game px', () => {
+    const layouts = { default: WM.layoutFor('x/none.png') };
+    for (const f of Object.keys(WM.LAYOUTS)) layouts[f] = WM.layoutFor('bg/' + f);
+    for (const [name, L] of Object.entries(layouts)) {
+        const others = Object.keys(WM.SIZES).filter((k) => k !== 'camera').map((k) => boxOf(L, k));
+        const a = T.tapArea(boxOf(L, 'camera'), others, GAME);
+        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= 96 && a.y + a.height <= 96, name + JSON.stringify(a));
+        // 07.png cannot reach 24 wide: the thermometer ends at x=73 and the game at 96, so 23 is the maximum.
+        const min = name === '07.png' ? 23 : 24;
+        assert.ok(a.width >= min && a.height >= 24, name + ' too small ' + JSON.stringify(a));
+        for (const o of others) assert.ok(!hits(a, o), name + ' overlaps ' + JSON.stringify(o));
+    }
+});
+
+const el = (o) => ({ tagName: 'DIV', classList: { contains: (c) => (o.classes || []).includes(c) }, hidden: o.hidden, rects: o.rects === undefined ? 1 : o.rects, getClientRects() { return { length: this.rects }; }, style: o.style || {} });
+const styleOf = (e) => e.style;
+
+test('overlayOpen: canvas and ignored overlays do not count', () => {
+    const canvas = { ...el({}), tagName: 'CANVAS' };
+    assert.strictEqual(T.overlayOpen([canvas, el({ classes: ['save-indicator'] }), el({ classes: ['full-device-overlay'] }), el({ classes: ['ringing-phone'] })], styleOf), false);
+    assert.strictEqual(T.overlayOpen([], styleOf), false);
+});
+
+test('overlayOpen: a visible screen/menu counts; hidden ones do not', () => {
+    assert.strictEqual(T.overlayOpen([el({})], styleOf), true);
+    assert.strictEqual(T.overlayOpen([el({ style: { display: 'none' } })], styleOf), false, 'display:none (also .hidden)');
+    assert.strictEqual(T.overlayOpen([el({ hidden: true })], styleOf), false);
+    assert.strictEqual(T.overlayOpen([el({ style: { visibility: 'hidden' } })], styleOf), false);
+    assert.strictEqual(T.overlayOpen([el({ rects: 0 })], styleOf), false, 'no layout box');
+    assert.strictEqual(T.overlayOpen([el({ rects: 0 }), el({})], styleOf), true);
+});
+
+function mk(extra) {
+    let t = 1000;
+    const g = T.createGesture(Object.assign({ now: () => t, hit: (p) => p.x < 100 && p.y < 100 }, extra));
+    return { g, adv: (ms) => { t += ms; } };
+}
+const ev = (src, id, x, y) => ({ src, dpr: 1, points: [{ id, x, y }] });
+
+test('touch sequence: one claim, one open, synthesized mouse swallowed, other taps pass', () => {
+    const { g, adv } = mk();
+    assert.deepStrictEqual(g.down(ev('pointer', 5, 50, 50)), { swallow: true, open: false });
+    assert.strictEqual(g.down(ev('touch', 0, 50, 50)).swallow, true);
+    assert.strictEqual(g.down(ev('mouse', 'mouse', 50, 50)).swallow, true);
+    assert.strictEqual(g.down(ev('pointer', 9, 300, 300)).swallow, false, 'other finger');
+    assert.strictEqual(g.up(ev('pointer', 9, 300, 300)).swallow, false);
+    const pu = g.up(ev('pointer', 5, 51, 50));
+    assert.deepStrictEqual(pu, { swallow: true, open: true });
+    assert.deepStrictEqual(g.up(ev('touch', 0, 51, 50)), { swallow: true, open: false });
+    adv(100);
+    assert.strictEqual(g.down(ev('mouse', 'mouse', 50, 50)).swallow, true);
+    assert.deepStrictEqual(g.up(ev('mouse', 'mouse', 50, 50)), { swallow: true, open: false });
+    assert.strictEqual(g.click(ev('click', 'mouse', 50, 50)).swallow, true);
+    adv(100);
+    assert.strictEqual(g.down(ev('pointer', 7, 300, 300)).swallow, false, 'later tap elsewhere');
+    assert.strictEqual(g.click(ev('click', 'mouse', 300, 300)).swallow, false);
+    adv(800);
+    assert.strictEqual(g.click(ev('click', 'mouse', 50, 50)).swallow, false, 'tail expired');
+});
+
+test('touch sequence opens only once when touchend arrives first', () => {
+    const { g } = mk();
+    g.down(ev('pointer', 1, 10, 10)); g.down(ev('touch', 3, 10, 10));
+    assert.strictEqual(g.up(ev('touch', 3, 10, 10)).open, true);
+    assert.strictEqual(g.up(ev('pointer', 1, 10, 10)).open, false);
+});
+
+test('moving away cancels the tap; cancel event ends it without opening', () => {
+    const a = mk();
+    a.g.down(ev('pointer', 1, 10, 10));
+    assert.strictEqual(a.g.move(ev('pointer', 1, 90, 90)).swallow, true);
+    assert.strictEqual(a.g.up(ev('pointer', 1, 10, 10)).open, false);
+    const b = mk();
+    b.g.down(ev('pointer', 1, 10, 10));
+    assert.deepStrictEqual(b.g.cancel(ev('pointer', 1, 10, 10)), { swallow: true, open: false });
+});
+
+test('missed touchend then a tap elsewhere 6 s later is NOT swallowed', () => {
+    const { g, adv } = mk();
+    g.down(ev('pointer', 1, 10, 10));
+    adv(6000);
+    assert.strictEqual(g.down(ev('pointer', 2, 300, 300)).swallow, false);
+    assert.strictEqual(g.click(ev('click', 'mouse', 300, 300)).swallow, false);
+});
+
+test('activity (move) extends the idle timeout; reset clears the gesture', () => {
+    const { g, adv } = mk();
+    g.down(ev('pointer', 1, 10, 10));
+    adv(4000); g.move(ev('pointer', 1, 11, 10));
+    adv(4000);
+    assert.strictEqual(g.up(ev('pointer', 1, 11, 10)).open, true);
+    const r = mk();
+    r.g.down(ev('pointer', 1, 10, 10));
+    r.g.reset();
+    assert.strictEqual(r.g.click(ev('click', 'mouse', 10, 10)).swallow, false);
+});
+
+test('busy camera swallows the tap but does not reopen', () => {
+    const { g } = mk({ busy: () => true });
+    assert.strictEqual(g.down(ev('pointer', 1, 10, 10)).swallow, true);
+    assert.strictEqual(g.up(ev('pointer', 1, 10, 10)).open, false);
+});
