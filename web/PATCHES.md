@@ -32,4 +32,4 @@ The `Tamaweb/` submodule is never edited. `app/build.gradle.kts` task `syncTamaw
 - `backup.js` (after `geometry.js`) saves every 5 min and when hidden; it wraps `Storage.removeItem('pet')`/`clear()` to leave a reset marker so a deliberate reset sticks.
 
 ## Notifications (Task 11)
-- `notice-machine.js` (pure state machine), `notice-card.js` (pure text excerpt and placement for the opened-envelope card) and `notice-world.js` (envelope, walk, ring, letter) are injected after `notices.js`, before `phone-world.js`. Notice text is rendered only via textContent.
+- `notice-machine.js` (pure state machine) and `notice-world.js` (envelope, walk, ring, letter) are injected after `notices.js`, before `phone-world.js`. Notice text is rendered only via textContent.

@@ -7,14 +7,12 @@
     // App and Object2d are top-level consts in Tamaweb's classic scripts: globals, but not on window.
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.NoticeMachine || !window.PhoneWorld || !PhoneWorld.onNoticesChange) return;
     const { createNotices, carouselSlots, relativeTime, walkStatus } = window.NoticeMachine;
-    const Card = window.NoticeCard;
 
     const TICK_MS = 250;
     const ENVELOPE = { w: 22, h: 16, x: 37, y: 30 };
     const WALK_SPEED = 0.03;
     const WALK_MAX_MS = 20000;
     const FLY_MS = 650;
-    const CLOSE_MS = 450;
     const IMG_DIR = '../phone/img/';
 
     const machine = createNotices({ windowMs: 12000, slots: 8, maxQueue: 3 });
@@ -39,6 +37,7 @@
     // ---- state of the page-side performance -------------------------------------------------
     let envelopeObj = null;
     let envelopeFor = null;
+    let envelopeIcon = null;
     let walk = null; // {key, done}
     let letter = null; // {keys: string[], index: number, openedAt}
     const slotAt = new Map(); // pkg -> ring index
@@ -73,11 +72,12 @@
         return c;
     }
 
-    function drawEnvelope(notice, icon) {
+    function drawEnvelope(notice, icon, withIcon) {
         const c = makeCanvas(ENVELOPE.w, ENVELOPE.h);
         const x = c.getContext('2d');
         x.imageSmoothingEnabled = false;
         if (sprites.envelope.complete && sprites.envelope.naturalWidth) x.drawImage(sprites.envelope, 0, 0);
+        if (!withIcon) return c;
         x.imageSmoothingEnabled = true;
         x.imageSmoothingQuality = 'high';
         if (icon && icon.complete && icon.naturalWidth) {
@@ -89,96 +89,53 @@
         return c;
     }
 
-    // ---- the opened envelope: a DOM card over the canvas, because 96 px of canvas cannot hold text ----
-    let card = null; // {el, paper, key, token, closing}
-    let cardToken = 0;
-    const CARD_DOWN = ['mousedown', 'touchstart', 'pointerdown'];
-    // Down events and click always stop here; up and move only while the press began on the card.
-    const CARD_UP = ['mouseup', 'touchend', 'touchcancel', 'pointerup', 'pointercancel'];
-    const CARD_MOVE = ['mousemove', 'touchmove', 'pointermove'];
-    let pressOnCard = false;
-    const cardDown = (ev) => { pressOnCard = true; ev.stopPropagation(); };
-    const cardMove = (ev) => { if (pressOnCard) ev.stopPropagation(); };
-    // A pointer press fires pointerup then mouseup in one task, so the flag is cleared a task later
-    // to let both families of the same release be swallowed.
-    const endPress = () => setTimeout(() => { pressOnCard = false; }, 0);
-    const cardUp = (ev) => { if (pressOnCard) ev.stopPropagation(); endPress(); };
-    // A release or cancel that reaches the window, wherever it ends, clears the flag.
-    for (const t of CARD_UP) window.addEventListener(t, endPress);
+    // The sender's icon sits on the closed envelope as a DOM seal at device resolution, so a logo is
+    // crisp; it follows the in-canvas envelope and never takes touches.
+    let seal = null;
+    let sealRaf = 0;
+    const SEAL_CX = 11;
+    const SEAL_CY = 8.5;
+    const SEAL_GAME_PX = 10;
 
-    function placeCardEl() {
-        if (!card) return;
+    function placeSeal() {
+        sealRaf = 0;
+        if (!seal) return;
+        const o = envelopeObj;
         const canvas = App.drawer && App.drawer.canvas;
-        if (!canvas) return;
-        const r = canvas.getBoundingClientRect();
-        if (!r.width) return;
-        const p = Card.placeCard(r, ENVELOPE);
-        card.el.style.left = p.left + 'px';
-        card.el.style.width = p.width + 'px';
-        card.el.style.top = Math.max(0, p.bottom - card.el.offsetHeight) + 'px';
+        if (!o || o.isRemoved || o.hidden || (walk && walk.key === envelopeFor) || !canvas) { seal.hidden = true; }
+        else {
+            const r = canvas.getBoundingClientRect();
+            const k = r.width / canvas.width;
+            if (!r.width || !Number.isFinite(o.x) || !Number.isFinite(o.y)) seal.hidden = true;
+            else {
+                const d = SEAL_GAME_PX * k;
+                seal.hidden = false;
+                seal.style.width = seal.style.height = d + 'px';
+                seal.style.fontSize = Math.round(d * 0.5) + 'px';
+                seal.style.left = (r.left + (o.x + SEAL_CX) * k - d / 2) + 'px';
+                seal.style.top = (r.top + (o.y + SEAL_CY) * k - d / 2) + 'px';
+            }
+        }
+        sealRaf = requestAnimationFrame(placeSeal);
     }
 
-    function removeCard() {
-        cardToken++;
-        if (card) card.el.remove();
-        card = null;
+    function showSeal(notice) {
+        hideSeal();
+        seal = el('div', 'notice-seal');
+        PhoneWorld.showLogo(seal, notice);
+        document.body.appendChild(seal);
+        placeSeal();
     }
 
-    function mountCard(notice, obj) {
-        removeCard();
-        const m = Card.cardModel(notice);
-        const root = el('div', 'notice-card');
-        root.setAttribute('role', 'button');
-        root.setAttribute('aria-label', (m.app || 'Notification') + (m.title ? ': ' + m.title : '') + '. Tap to read');
-        const bob = el('div', 'notice-card-bob');
-        const paper = el('div', 'notice-card-paper');
-        const head = el('div', 'notice-card-head');
-        const ic = el('div', 'notice-card-icon');
-        PhoneWorld.showLogo(ic, notice);
-        head.append(ic, el('div', 'notice-card-app', m.app));
-        paper.appendChild(head);
-        if (m.title) paper.appendChild(el('div', 'notice-card-title', m.title));
-        if (m.body) paper.appendChild(el('div', 'notice-card-body', m.body));
-        bob.append(paper, el('div', 'notice-card-pocket'));
-        root.appendChild(bob);
-        // The game must not also act on a tap that lands on the card. Down events and click are always
-        // ours; up and move only belong to us when the press began on the card (a drag from elsewhere
-        // onto the card is the game's).
-        for (const t of CARD_DOWN) root.addEventListener(t, cardDown);
-        for (const t of CARD_UP) root.addEventListener(t, cardUp);
-        for (const t of CARD_MOVE) root.addEventListener(t, cardMove);
-        // click fires only when press and release were both on the card, so a drag across it is no tap.
-        root.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            if (!card || card.el !== root || card.closing) return;
-            perform(machine.tapEnvelope(Date.now()));
-        });
-        document.body.appendChild(root);
-        card = { el: root, paper, key: notice.key, token: ++cardToken, closing: false };
-        obj.hidden = true;
-        placeCardEl();
-    }
-
-    // The letter slides back into the envelope, then the closed envelope takes its place.
-    function closeCard(done) {
-        const c = card;
-        if (!c) { done(); return; }
-        c.closing = true;
-        c.el.style.pointerEvents = 'none';
-        c.paper.style.transform = 'translateY(' + (c.paper.offsetHeight + 8) + 'px)';
-        const token = c.token;
-        setTimeout(() => {
-            // The tick may have removed this card already (the page stopped being allowed to show it);
-            // the walk still has to start, or the machine waits on it forever.
-            if (card && card.token === token) removeCard();
-            if (!canShow()) removeEnvelope();
-            else if (envelopeObj && !envelopeObj.isRemoved) { envelopeObj.y = ENVELOPE.y; envelopeObj.hidden = false; }
-            done();
-        }, CLOSE_MS);
+    function hideSeal() {
+        if (sealRaf) cancelAnimationFrame(sealRaf);
+        sealRaf = 0;
+        if (seal) seal.remove();
+        seal = null;
     }
 
     function removeEnvelope() {
-        removeCard();
+        hideSeal();
         if (envelopeObj && !envelopeObj.isRemoved) envelopeObj.removeObject();
         envelopeObj = null;
         envelopeFor = null;
@@ -222,7 +179,8 @@
                 me.y += (target - me.y) * Math.min(1, App.deltaTime * 0.01);
             },
         });
-        o.image = drawEnvelope(notice, null);
+        o.image = drawEnvelope(notice, null, false);
+        showSeal(notice);
         o.onClick = () => {
             if (!pressedOnEnvelope) return;
             pressedOnEnvelope = false;
@@ -230,11 +188,10 @@
             App.preventNextGameplayControl = true;
             perform(machine.tapEnvelope(Date.now()));
         };
-        icon.onload = () => { if (!o.isRemoved) o.image = drawEnvelope(notice, icon); };
+        icon.onload = () => { if (!o.isRemoved) envelopeIcon = icon; };
         if (notice.icon) icon.src = notice.icon;
         envelopeObj = o;
         envelopeFor = notice.key;
-        try { if (Card) mountCard(notice, o); } catch (e) { removeCard(); o.hidden = false; console.warn('notice card failed', e); }
         machine.envelopeShown(Date.now());
         const pet = App.pet;
         if (!petBusy() && pet) {
@@ -255,6 +212,8 @@
         const w = { key: notice.key, notice, finished: false, prevSpeed: pet.speedOverride, ours: null, startedAt: Date.now() };
         walk = w;
         const o = envelopeObj;
+        o.image = drawEnvelope(notice, envelopeIcon, true);
+        hideSeal();
         o.onDraw = (me) => {
             if (!walk || walk.key !== notice.key) return;
             const cell = (pet.spritesheet && pet.spritesheet.cellSize) || 32;
@@ -512,10 +471,7 @@
                 switch (e.type) {
                     case 'showEnvelope': showEnvelope(e.notice); break;
                     case 'hideEnvelope': cancelWalk(); removeEnvelope(); break;
-                    case 'walkToCarousel':
-                        if (card) closeCard(() => startWalk(e.notice));
-                        else startWalk(e.notice);
-                        break;
+                    case 'walkToCarousel': startWalk(e.notice); break;
                     case 'openLetter': openLetter(e.notices, e.index); break;
                     case 'placeInCarousel':
                     case 'removeFromCarousel': break;
@@ -562,9 +518,7 @@
             checkWalk();
             const fx = machine.tick(Date.now(), petBusy());
             perform(fx);
-            if (card && !canShow()) removeCard();
             ensureEnvelope();
-            placeCardEl();
             if (letterEl) {
                 const t = letterEl.querySelector('.notice-when');
                 if (t) {
@@ -575,6 +529,6 @@
         } catch (e) { console.warn('notice tick failed', e); }
     }, TICK_MS);
 
-    window.addEventListener('resize', () => { renderCarousel(); placeCardEl(); });
+    window.addEventListener('resize', renderCarousel);
     PhoneWorld.noticeWorld = { machine, petBusy, perform, letterOpen: () => !!letter };
 })();
