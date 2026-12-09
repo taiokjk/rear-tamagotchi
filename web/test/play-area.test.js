@@ -42,6 +42,16 @@ test('isFixedBackground: only 96x96 and 162x96 are placed; scrolling art is not'
     for (const [w, h] of [[960, 96], [766, 764], [288, 96], [240, 240]]) assert.ok(!P.isFixedBackground(w, h));
 });
 
+test('shift96 keeps 96-art positions aligned with the original art at x 51', () => {
+    assert.strictEqual(P.shift96(0), 51);
+    assert.strictEqual(P.shift96(95), 146);
+    assert.strictEqual(P.shift96(-20), 31);
+});
+
+test('rightEdge is where off-screen entrances and exits sit', () => {
+    assert.strictEqual(P.rightEdge(), 162);
+});
+
 test('pet wander bounds: left edge is the play area, right edge leaves room for the sprite', () => {
     assert.strictEqual(P.clampX(0, 16), 51);
     assert.strictEqual(P.resolveX('100%') - 16, 146);

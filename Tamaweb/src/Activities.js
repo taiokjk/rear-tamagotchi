@@ -2529,7 +2529,7 @@ class Activities {
 
         App.pet.x = '100%';
 
-        App.pet.targetX = -20;
+        App.pet.targetX = PlayArea.X;
 
         const mallNpc = new Pet(
             new PetDefinition({
@@ -2692,6 +2692,13 @@ class Activities {
                 depthMode: Object2d.DEPTH_MODE.none,
             });
             spawnedGameObjects.push(backgroundObject);
+            new Object2d({
+                img: floorImage,
+                x: PlayArea.OLD, y: 0,
+                localZ: -3,
+                parent: backgroundObject,
+                isRelative: true,
+            });
 
             // decorators
             decorators?.({
@@ -2703,14 +2710,14 @@ class Activities {
             // building
             new Object2d({
                 img: currentActivity.image,
-                x: 0, y: 0,
+                x: PlayArea.OLD_X, y: 0,
                 parent: backgroundObject,
                 selector: 'building',
                 isRelative: true,
             });
 
             App.pet.targetX = scenePositionX +
-                App.drawer.getRelativePositionX(50) -
+                PlayArea.shift96(App.drawer.getRelativePositionX(50) * PlayArea.OLD / App.drawer.bounds.width) -
                 (App.petDefinition.spritesheet.cellSize / 2);
         }
 
@@ -3065,8 +3072,8 @@ class Activities {
         }
 
         App.pet.stopMove();
-        App.pet.x = -30;
-        App.pet.targetX = 50;
+        App.pet.x = PlayArea.rightEdge();
+        App.pet.targetX = PlayArea.shift96(50);
         App.pet.triggerScriptedState('moving', 3000, null, true, () => {
             App.pet.x = '20%';
             App.pet.inverted = true;
@@ -3159,10 +3166,10 @@ class Activities {
 
         // moving in
         otherPet.x = '70%';
-        otherPet.targetX = 0;
+        otherPet.targetX = PlayArea.X;
         otherPet.triggerScriptedState('moving', 2000, false, true);
         App.pet.x = '100%';
-        App.pet.targetX = 50;
+        App.pet.targetX = PlayArea.shift96(50);
         await App.pet.triggerScriptedState('moving', 2000, false, true);
 
         // date
@@ -3270,7 +3277,7 @@ class Activities {
 
         App.pet.stopScriptedState();
         App.pet.x = '100%';
-        App.pet.targetX = 50;
+        App.pet.targetX = PlayArea.shift96(50);
         App.setScene(App.scene.garden_inner);
 
         const displayPlantsList = ({
@@ -3482,7 +3489,7 @@ class Activities {
                         App.toggleGameplayControls(true);
                         App.pet.stopScriptedState();
                         App.pet.x = '0%';
-                        App.pet.targetX = 50;
+                        App.pet.targetX = PlayArea.shift96(50);
                         screen.remove();
                     }
                 },
@@ -3587,7 +3594,7 @@ class Activities {
         App.pet.stopScriptedState();
         App.setScene(App.scene.garden);
         App.pet.x = '100%';
-        App.pet.targetX = 50;
+        App.pet.targetX = PlayArea.shift96(50);
 
         const feedAnimal = (animalDef, selectedFood) => {
             App.closeAllDisplays();
@@ -3723,7 +3730,7 @@ class Activities {
                                                             spawnedAnimal.stopMove();
                                                             spawnedAnimal.x = '50%';
                                                             spawnedAnimal.y = '100%';
-                                                            spawnedAnimal.targetX = -100;
+                                                            spawnedAnimal.targetX = PlayArea.rightEdge();
                                                             await spawnedAnimal.triggerScriptedState('moving', 5000, false, true);
                                                             App.toggleGameplayControls(false, previousController);
                                                             App.pet.stopScriptedState();
@@ -3811,7 +3818,7 @@ class Activities {
                         App.toggleGameplayControls(true);
                         App.pet.stopScriptedState();
                         App.pet.x = '0%';
-                        App.pet.targetX = 50;
+                        App.pet.targetX = PlayArea.shift96(50);
                         screen.remove();
                     }
                 }
@@ -3833,7 +3840,7 @@ class Activities {
         const mailMan = new Pet(mailManDef, {
             x: '0%',
             y: App.scene.garden.petY,
-            targetX: 50,
+            targetX: PlayArea.shift96(50),
             onDraw: (me) => App.pet.setLocalZBasedOnSelf(me),
         });
         const payload = () => {
@@ -4612,7 +4619,7 @@ class Activities {
 
         const standObject = new Object2d({
             img: 'resources/img/misc/stand_01_booth.png',
-            x: 0, y: 0, z: 19,
+            x: PlayArea.shift96(0), y: 0, z: 19,
             parent: App.currentSceneObject,
             onRemove: () => {
                 setTimeout(() => backgroundMusic.stop());
@@ -4637,7 +4644,7 @@ class Activities {
 
             let otherPet = new Pet(App.getRandomPetDef(random(1, 2)));
                 otherPet.stopMove();
-                otherPet.x = -32;
+                otherPet.x = PlayArea.WIDTH;
                 otherPet.y = '100%';
                 otherPet.z = 20;
                 otherPet.inverted = true;
@@ -4649,7 +4656,7 @@ class Activities {
                     otherPet.x = 8;
                     App.pet.setState('eating');
                     otherPet.triggerScriptedState(currentAnimation, standDuration, 0, true, () => {
-                        otherPet.targetX = -100;
+                        otherPet.targetX = PlayArea.WIDTH;
                         App.pet.setState('idle');
                         App.playSound('resources/sounds/task_complete.ogg', true);
                         otherPet.triggerScriptedState('moving', 5000, 0, true, () => {
@@ -4963,7 +4970,7 @@ class Activities {
             let foamStr = random(1, 4) * 0.1;
             let foam = new Object2d({
                 img: 'resources/img/misc/foam_single.png',
-                x: 50 + random(-15, 15) + Math.random(),
+                x: PlayArea.shift96(50) + random(-15, 15) + Math.random(),
                 y: 42 + random(-2, 2) + Math.random(),
                 z: 20,
                 onDraw: (me) => {
@@ -5173,7 +5180,7 @@ class Activities {
 
         const table = new Object2d({
             img: 'resources/img/misc/table_01.png',
-            x: 28,
+            x: PlayArea.shift96(28),
             y: 68,
             z: App.constants.ACTIVE_PET_Z,
             depthMode: Object2d.DEPTH_MODE.y,
@@ -5188,20 +5195,20 @@ class Activities {
 
         otherPets.forEach((pet, i) => {
             pet.stopMove();
-            pet.targetX = 20;
-            pet.x = -10 * i;
+            pet.targetX = PlayArea.shift96(20);
+            pet.x = PlayArea.rightEdge() + 10 * i;
             App.pet.setLocalZBasedOnSelf(pet);
             switch(i){
                 case 0:
-                    pet.targetX = 50;
+                    pet.targetX = PlayArea.shift96(50);
                     pet.targetY = 65;
                     break;
                 case 1:
-                    pet.targetX = 12;
+                    pet.targetX = PlayArea.shift96(12);
                     pet.targetY = 65;
                     break;
                 case 2:
-                    pet.targetX = 5;
+                    pet.targetX = PlayArea.shift96(5);
                     pet.targetY = 85;
                     break;
             }
@@ -5253,11 +5260,11 @@ class Activities {
         otherPet.stopMove();
         otherPet.x = '100%';
         App.pet.stopMove();
-        App.pet.x = 10;
+        App.pet.x = PlayArea.shift96(10);
 
         function task_otherPetMoveIn(){
             otherPet.triggerScriptedState('moving', App.INF, null, true);
-            otherPet.targetX = 80 - otherPet.spritesheet.cellSize;
+            otherPet.targetX = PlayArea.shift96(80 - otherPet.spritesheet.cellSize);
             App.pet.triggerScriptedState('idle', 3000, null, true, () => {
                 otherPet.stopScriptedState();
                 task_redecor();
@@ -5265,7 +5272,7 @@ class Activities {
         }
 
         function task_redecor(){
-            otherPet.x = 80 - otherPet.spritesheet.cellSize;
+            otherPet.x = PlayArea.shift96(80 - otherPet.spritesheet.cellSize);
             otherPet.stopMove();
             App.pet.stopMove();
 
@@ -5274,7 +5281,7 @@ class Activities {
             Activities.task_foam(
             () => {
                 App.setScene(App.currentScene, true);
-                App.pet.x = 10;
+                App.pet.x = PlayArea.shift96(10);
             },
             () => {
                 App.pet.stopScriptedState();
@@ -5289,7 +5296,7 @@ class Activities {
 
         function task_otherPetMoveOut(){
             otherPet.triggerScriptedState('moving', App.INF);
-            otherPet.targetX = 120;
+            otherPet.targetX = PlayArea.rightEdge();
             App.pet.inverted = true;
             App.pet.triggerScriptedState('idle_side', 3000, null, true, () => {
                 App.fadeScreen({middleFn: () => {
@@ -5324,7 +5331,7 @@ class Activities {
         otherPet.stopMove();
         otherPet.x = '100%';
         App.pet.stopMove();
-        App.pet.x = 10;
+        App.pet.x = PlayArea.shift96(10);
 
         const gift = new Object2d({
             img: 'resources/img/misc/gift.png',
@@ -5333,7 +5340,7 @@ class Activities {
 
         function task_otherPetMoveIn(){
             otherPet.triggerScriptedState('moving', App.INF, null, true);
-            otherPet.targetX = 90 - otherPet.spritesheet.cellSize;
+            otherPet.targetX = PlayArea.shift96(90 - otherPet.spritesheet.cellSize);
             App.pet.inverted = true;
             App.pet.triggerScriptedState('idle_side', 2500, null, true, () => {
                 otherPet.stopScriptedState();
@@ -5342,8 +5349,8 @@ class Activities {
         }
 
         function task_gift(){
-            otherPet.x = 90 - otherPet.spritesheet.cellSize;
-            App.pet.x = 10;
+            otherPet.x = PlayArea.shift96(90 - otherPet.spritesheet.cellSize);
+            App.pet.x = PlayArea.shift96(10);
 
             otherPet.stopMove();
             App.pet.stopMove();
@@ -5361,7 +5368,7 @@ class Activities {
             otherPet.triggerScriptedState('moving', App.INF, false, true, null, () => {
                 gift.x = otherPet.x + 10;
             });
-            otherPet.targetX = 120;
+            otherPet.targetX = PlayArea.rightEdge();
             App.pet.inverted = true;
             App.pet.triggerScriptedState('blush', 3000, null, true, () => {
                 otherPet.stopScriptedState();
@@ -5392,9 +5399,9 @@ class Activities {
 
         const dynamicBackground = new Object2d({
             img: 'resources/img/background/house/office_01.png',
-            x: 0, y: 0, z: App.constants.BACKGROUND_OBJECT_Z,
+            x: PlayArea.OLD_X, y: 0, z: App.constants.BACKGROUND_OBJECT_Z,
             spritesheet: {
-                cellSize: App.drawer.bounds.width,
+                cellSize: PlayArea.OLD,
                 cellNumber: 2,
                 rows: 1,
                 columns: 3
@@ -5647,11 +5654,11 @@ class Activities {
         otherPet.stopMove();
         otherPet.x = '100%';
         App.pet.stopMove();
-        App.pet.x = 20;
+        App.pet.x = PlayArea.shift96(20);
 
         function task_otherPetMoveIn(){
             otherPet.triggerScriptedState('moving', App.INF, null, true);
-            otherPet.targetX = 80 - otherPet.spritesheet.cellSize;
+            otherPet.targetX = PlayArea.shift96(80 - otherPet.spritesheet.cellSize);
             App.pet.triggerScriptedState('idle', 3000, null, true, () => {
                 otherPet.stopScriptedState();
                 task_visiting();
@@ -5659,8 +5666,8 @@ class Activities {
         }
 
         function task_visiting(){
-            otherPet.x = 80 - otherPet.spritesheet.cellSize;
-            App.pet.x = 20;
+            otherPet.x = PlayArea.shift96(80 - otherPet.spritesheet.cellSize);
+            App.pet.x = PlayArea.shift96(20);
 
             otherPet.stopMove();
             App.pet.stopMove();
@@ -5676,7 +5683,7 @@ class Activities {
 
         function task_otherPetMoveOut(){
             otherPet.triggerScriptedState('moving', App.INF);
-            otherPet.targetX = 120;
+            otherPet.targetX = PlayArea.rightEdge();
             App.pet.inverted = true;
             App.pet.triggerScriptedState('idle_side', 3000, null, true, () => {
                 otherPet.stopScriptedState();
@@ -5717,7 +5724,7 @@ class Activities {
         App.pet.x = '100%';
         App.pet.y = '74%';
 
-        App.pet.targetX = -20;
+        App.pet.targetX = PlayArea.X;
 
         App.pet.triggerScriptedState('moving', 3000, null, true, () => {
             App.setScene(App.scene.home);
@@ -5742,8 +5749,8 @@ class Activities {
             let petDef = App.getRandomPetDef(1);
             let npcPet = new Pet(petDef);
 
-            if(i == 1) npcPet.x = 15;
-            else npcPet.x = 0;
+            if(i == 1) npcPet.x = PlayArea.shift96(15);
+            else npcPet.x = PlayArea.shift96(0);
 
             npcPet.stopMove();
             npcPet.triggerScriptedState('cheering', App.INF, null, true);
@@ -5771,9 +5778,9 @@ class Activities {
             let petDef = App.getRandomPetDef(2);
             let npcPet = new Pet(petDef);
 
-            if(i == 1) npcPet.x = 30;
+            if(i == 1) npcPet.x = PlayArea.shift96(30);
             else {
-                npcPet.x = 0;
+                npcPet.x = PlayArea.shift96(0);
                 npcPet.inverted = true;
             }
 
@@ -5804,11 +5811,11 @@ class Activities {
         otherPet.stopMove();
         otherPet.x = '100%';
         App.pet.stopMove();
-        App.pet.x = 20;
+        App.pet.x = PlayArea.shift96(20);
 
         function task_otherPetMoveIn(){
             otherPet.triggerScriptedState('moving', App.INF, null, true);
-            otherPet.targetX = 80 - otherPet.spritesheet.cellSize;
+            otherPet.targetX = PlayArea.shift96(80 - otherPet.spritesheet.cellSize);
             App.pet.triggerScriptedState('idle', 3000, null, true, () => {
                 otherPet.stopScriptedState();
                 task_playing();
@@ -5816,8 +5823,8 @@ class Activities {
         }
 
         function task_playing(){
-            otherPet.x = 80 - otherPet.spritesheet.cellSize;
-            App.pet.x = 20;
+            otherPet.x = PlayArea.shift96(80 - otherPet.spritesheet.cellSize);
+            App.pet.x = PlayArea.shift96(20);
 
             otherPet.stopMove();
             App.pet.stopMove();
@@ -5831,7 +5838,7 @@ class Activities {
 
         function task_otherPetMoveOut(){
             otherPet.triggerScriptedState('moving', App.INF);
-            otherPet.targetX = 120;
+            otherPet.targetX = PlayArea.rightEdge();
             App.pet.inverted = true;
             App.pet.triggerScriptedState('idle_side_uncomfortable', 3000, null, true, () => {
                 otherPet.stopScriptedState();
@@ -7030,10 +7037,10 @@ class Activities {
         const randomPet = new Pet(randomPetRef);
         randomPet.stopMove();
         randomPet.triggerScriptedState('eating', 5000, null, true);
-        randomPet.x = 20;
+        randomPet.x = PlayArea.shift96(20);
         randomPet.inverted = true;
 
-        App.pet.x = 80 - App.pet.spritesheet.cellSize;
+        App.pet.x = PlayArea.shift96(80 - App.pet.spritesheet.cellSize);
         App.pet.inverted = false;
         App.pet.stopMove();
         App.pet.triggerScriptedState('eating', 5000, null, true, () => {
@@ -8234,9 +8241,9 @@ class Activities {
 
         jumpingRope = new Object2d({
             img: 'resources/img/misc/jumping_rope_01.png',
-            x: 0, y: 0, z: App.pet.z + 0.1,
+            x: PlayArea.OLD_X, y: 0, z: App.pet.z + 0.1,
             spritesheet: {
-                cellSize: App.drawer.bounds.width,
+                cellSize: PlayArea.OLD,
                 cellNumber: 1,
                 rows: 1,
                 columns: 4

@@ -1771,8 +1771,8 @@ class Pet extends Object2d {
 
             if(this.moving_init_done === undefined){
                 this.moving_init_done = true;
-                this.pet.x = 0;
-                this.pet.targetX = -20;
+                this.pet.x = PlayArea.X;
+                this.pet.targetX = PlayArea.rightEdge();
             }
         },
         movingIn: function(){
@@ -1780,8 +1780,8 @@ class Pet extends Object2d {
 
             if(this.moving_init_done === undefined){
                 this.moving_init_done = true;
-                this.pet.x = '105%';
-                this.pet.targetX = -20;
+                this.pet.x = PlayArea.rightEdge();
+                this.pet.targetX = PlayArea.X;
             }
         },
         playingWithItem: function(){ // this.pet, this.item, this.itemObject

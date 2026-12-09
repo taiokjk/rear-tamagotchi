@@ -31,5 +31,12 @@
         return (imgW === OLD && imgH === OLD) || (imgW === ART && imgH === HEIGHT);
     }
 
-    return { X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, isFixedBackground };
+    function shift96(x) {
+        return x + OLD_X;
+    }
+    function rightEdge() {
+        return X + WIDTH;
+    }
+
+    return { shift96, rightEdge, X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, isFixedBackground };
 });

@@ -4356,7 +4356,7 @@ App.handlers = {
             }) => {
                 new Object2d({
                     img: "resources/img/background/outside/activities_decor_01.png",
-                    x: 0,
+                    x: PlayArea.OLD_X,
                     y: 0,
                     localZ: -2,
                     parent,
@@ -5967,6 +5967,15 @@ App.handlers = {
                 width: 96,
                 height: 96,
             });
+            // a wide (162) room is cropped to the original 96 art window
+            const probe = new Image();
+            probe.onload = () => {
+                const p = PlayArea.bgPlacement(probe.naturalWidth, probe.naturalHeight);
+                if (!p.wide) return;
+                background.x = -PlayArea.OLD_X;
+                background.width = p.width;
+            };
+            probe.src = homeBackground;
 
             const characterPositions = ["50%", "20%", "80%"],
                 characterSpritePoses = [1, 11, 14, 8, 2, 12];
