@@ -5,14 +5,29 @@ const { BackdropModel: B } = require('../phone/backdrop.js');
 
 const G = { widthPx: 976, heightPx: 596, cutoutPx: 300 };
 
-test('plan covers every pixel around the game at 976x596, scale 6, gameTop 10', () => {
+test('plan for 96 art at art x 51 (976x596, scale 6, gameTop 10)', () => {
     const p = B.plan(G, 6, 10);
-    assert.deepStrictEqual([p.left.dstX, p.left.dstW], [0, 304]);
-    assert.deepStrictEqual([p.right.dstX, p.right.dstW], [880, 96]);
+    assert.deepStrictEqual([p.left.dstX, p.left.dstW], [0, 308]);
+    assert.strictEqual(p.right.dstX, 308 + 576);
+    assert.strictEqual(p.right.dstW, 976 - 884);
     assert.deepStrictEqual([p.top.dstY, p.top.dstH], [0, 10]);
     assert.deepStrictEqual([p.bottom.dstY, p.bottom.dstH], [586, 10]);
-    assert.deepStrictEqual([p.top.dstX, p.top.dstW], [304, 576]);
-    assert.deepStrictEqual([p.bottom.dstX, p.bottom.dstW], [304, 576]);
+    assert.deepStrictEqual([p.top.dstX, p.top.dstW], [308, 576]);
+    assert.deepStrictEqual([p.bottom.dstX, p.bottom.dstW], [308, 576]);
+});
+
+test('plan for scrolling art at art x 0 starts at the canvas edge', () => {
+    const p = B.plan(G, 6, 10, undefined, false, 0, 96);
+    assert.deepStrictEqual([p.left.dstX, p.left.dstW], [0, 2]);
+    assert.strictEqual(p.right.dstX, 2 + 576);
+});
+
+test('plan for wide art has no side strips, bands span the canvas', () => {
+    const p = B.plan(G, 6, 10, undefined, true);
+    assert.strictEqual(p.left.dstW, 0);
+    assert.strictEqual(p.right.dstW, 0);
+    assert.deepStrictEqual([p.top.dstX, p.top.dstW], [2, 972]);
+    assert.deepStrictEqual([p.bottom.dstX, p.bottom.dstW], [2, 972]);
 });
 
 test('plan takes source edges from the art and honours column overrides', () => {
@@ -23,7 +38,7 @@ test('plan takes source edges from the art and honours column overrides', () => 
 });
 
 test('plan on a display with no spare room has empty strips', () => {
-    const p = B.plan({ widthPx: 880, heightPx: 576, cutoutPx: 300 }, 6, 0);
+    const p = B.plan({ widthPx: 972, heightPx: 576, cutoutPx: 300 }, 6, 0, undefined, true);
     assert.strictEqual(p.right.dstW, 0);
     assert.strictEqual(p.top.dstH, 0);
     assert.strictEqual(p.bottom.dstH, 0);

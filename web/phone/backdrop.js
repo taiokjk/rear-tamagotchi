@@ -4,7 +4,8 @@
 // pixels of the finished game frame with the same pixels of the art (see BackdropModel.mulFromSamples).
 (() => {
     const GAME = 96;
-    const GAP = 4;
+    const ART_W = 162;
+    const OLD_X = 51;
     const REPAINT_DELTA = 0.03;
     const MIN_ART_LUMA = 8;
 
@@ -21,17 +22,25 @@
     const rgb = (c) => (Array.isArray(c) || ArrayBuffer.isView(c) ? [c[0], c[1], c[2]] : [c.r, c.g, c.b]);
     const luma = (c) => { const [r, g, b] = rgb(c); return 0.299 * r + 0.587 * g + 0.114 * b; };
 
-    function plan(g, scale, gameTop, cols) {
+    // Device-px strips around the art. The canvas (162 art px wide) is centred on the display; the 96 art sits at
+    // art x `artX` (51 for the square 96 backgrounds, 0 for scrolling ones). A `wide` (162) background fills the
+    // canvas itself, so only the bands above and below it are planned.
+    function plan(g, scale, gameTop, cols, wide, artX, artW) {
+        const canvasLeft = Math.floor((g.widthPx - ART_W * scale) / 2);
+        const ax = wide ? 0 : (artX === undefined ? OLD_X : artX);
+        const aw = wide ? ART_W : (artW || GAME);
         const size = GAME * scale;
-        const left = g.cutoutPx + GAP;
-        const rightX = left + size;
+        const left = canvasLeft + ax * scale;
+        const width = aw * scale;
+        const rightX = left + width;
         const bottomY = gameTop + size;
-        const c = Object.assign({ left: 0, right: GAME - 1 }, cols);
+        const c = Object.assign({ left: 0, right: aw - 1 }, cols);
+        const side = (srcX, dstX, dstW) => ({ srcX, dstX, dstW: wide ? 0 : Math.max(0, dstW), dstY: gameTop, dstH: size });
         return {
-            left: { srcX: c.left, dstX: 0, dstW: Math.max(0, left), dstY: gameTop, dstH: size },
-            right: { srcX: c.right, dstX: rightX, dstW: Math.max(0, g.widthPx - rightX), dstY: gameTop, dstH: size },
-            top: { srcY: 0, dstX: left, dstW: size, dstY: 0, dstH: Math.max(0, gameTop) },
-            bottom: { srcY: GAME - 1, dstX: left, dstW: size, dstY: bottomY, dstH: Math.max(0, g.heightPx - bottomY) },
+            left: side(c.left, 0, left),
+            right: side(c.right, rightX, g.widthPx - rightX),
+            top: { srcY: 0, dstX: left, dstW: width, dstY: 0, dstH: Math.max(0, gameTop) },
+            bottom: { srcY: GAME - 1, dstX: left, dstW: width, dstY: bottomY, dstH: Math.max(0, g.heightPx - bottomY) },
         };
     }
 
@@ -144,7 +153,7 @@
 
     const TICK_MS = 500;
     const SAMPLE_GRID = 7;
-    let artCanvas = null;
+    const artCanvases = {};
     let frameCanvas = null;
     let lastKey = '';
     let lastMul = 1;
@@ -187,40 +196,60 @@
         return { img, w, h, src: bg.imageSrc };
     }
 
-    function readArt(src) {
-        if (!artCanvas) artCanvas = mk(GAME, GAME, { willReadFrequently: true });
-        const [c, x] = artCanvas;
-        x.clearRect(0, 0, GAME, GAME);
-        x.drawImage(src.img, 0, 0, src.w, src.h, 0, 0, GAME, GAME);
-        return { canvas: c, data: x.getImageData(0, 0, GAME, GAME).data };
+    function readArt(src, aw) {
+        if (!artCanvases[aw]) artCanvases[aw] = mk(aw, GAME, { willReadFrequently: true });
+        const [c, x] = artCanvases[aw];
+        x.clearRect(0, 0, aw, GAME);
+        x.drawImage(src.img, 0, 0, src.w, src.h, 0, 0, aw, GAME);
+        return { canvas: c, data: x.getImageData(0, 0, aw, GAME).data };
     }
 
     function readFrame() {
-        if (!frameCanvas) frameCanvas = mk(GAME, GAME, { willReadFrequently: true });
+        if (!frameCanvas) frameCanvas = mk(ART_W, GAME, { willReadFrequently: true });
         const [, x] = frameCanvas;
-        x.clearRect(0, 0, GAME, GAME);
-        x.drawImage(App.drawer.canvas, 0, 0, GAME, GAME);
-        return x.getImageData(0, 0, GAME, GAME).data;
+        x.clearRect(0, 0, ART_W, GAME);
+        x.drawImage(App.drawer.canvas, 0, 0, ART_W, GAME);
+        return x.getImageData(0, 0, ART_W, GAME).data;
     }
 
-    const px = (d, x, y) => [d[(y * GAME + x) * 4], d[(y * GAME + x) * 4 + 1], d[(y * GAME + x) * 4 + 2]];
+    // Scrolling scenes have no single still image to stretch, so the visible 96 columns of the game frame are the art.
+    function readFrameArt(artX) {
+        if (!artCanvases.scroll) artCanvases.scroll = mk(GAME, GAME, { willReadFrequently: true });
+        const [c, x] = artCanvases.scroll;
+        x.clearRect(0, 0, GAME, GAME);
+        x.drawImage(frameCanvas[0], artX, 0, GAME, GAME, 0, 0, GAME, GAME);
+        return { canvas: c, data: x.getImageData(0, 0, GAME, GAME).data };
+    }
 
-    function wallSamples(art, frame) {
+    const px = (d, x, y, stride) => [d[(y * stride + x) * 4], d[(y * stride + x) * 4 + 1], d[(y * stride + x) * 4 + 2]];
+
+    // Art pixel (x, y) of an `aw`-wide art sits at frame pixel (x + artX, y); the frame is always 162 wide.
+    function wallSamples(art, frame, aw, artX) {
         const pairs = [];
         for (let j = 0; j < SAMPLE_GRID; j++) {
             for (let i = 0; i < SAMPLE_GRID; i++) {
-                const x = Math.round(((i + 0.5) / SAMPLE_GRID) * (GAME - 1));
+                const x = Math.round(((i + 0.5) / SAMPLE_GRID) * (aw - 1));
                 const y = Math.round(((j + 0.5) / SAMPLE_GRID) * (GAME - 1));
-                const o = (y * GAME + x) * 4;
-                if (art[o + 3] < 255 || frame[o + 3] < 255) continue;
-                pairs.push([px(art, x, y), px(frame, x, y)]);
+                const oa = (y * aw + x) * 4;
+                const of = (y * ART_W + x + artX) * 4;
+                if (art[oa + 3] < 255 || frame[of + 3] < 255) continue;
+                pairs.push([px(art, x, y, aw), px(frame, x + artX, y, ART_W)]);
             }
         }
         return pairs;
     }
 
-    function column(d, x) { const out = []; for (let y = 0; y < GAME; y++) out.push(...d.slice((y * GAME + x) * 4, (y * GAME + x) * 4 + 4)); return out; }
-    function row(d, y) { return Array.from(d.slice(y * GAME * 4, (y + 1) * GAME * 4)); }
+    function row(d, y, aw) { return Array.from(d.slice(y * aw * 4, (y + 1) * aw * 4)); }
+
+    // How the current scene's background sits in the 162-wide canvas.
+    function modeOf() {
+        const bg = typeof App !== 'undefined' && App.background;
+        const src = artSource();
+        if (!bg || !src) return { kind: 'scroll', artX: 0, aw: GAME };
+        if (bg.width === ART_W && src.w === ART_W) return { kind: 'wide', artX: 0, aw: ART_W };
+        if (src.w === src.h && bg.width === GAME) return { kind: 'old', artX: bg.x || 0, aw: GAME };
+        return { kind: 'scroll', artX: bg.x || 0, aw: GAME };
+    }
 
     function paint(el, g, scale, dpr) {
         if (el.width !== g.widthPx || el.height !== g.heightPx) {
@@ -231,52 +260,55 @@
         x.imageSmoothingEnabled = false;
         x.clearRect(0, 0, el.width, el.height);
         const top = gameTopPx(g, scale, dpr);
-        const src = artSource();
         const frame = readFrame();
+        const m = modeOf();
+        const aw = m.aw;
+        const wide = m.kind === 'wide';
         let drawn = false;
         let mul = 1;
-        if (src) {
-            const { canvas, data } = readArt(src);
-            const edgesOpaque = opaque(row(data, 0)) && opaque(row(data, GAME - 1));
-            const cols = chooseColumns(data, OVERRIDES[fileOf(src.src)]);
-            const p = plan(g, scale, top, cols);
-            if (edgesOpaque) {
-                if (cols.leftFill) {
-                    x.fillStyle = `rgb(${cols.leftFill.join(',')})`;
-                    x.fillRect(p.left.dstX, p.left.dstY, p.left.dstW, p.left.dstH);
+        const art = m.kind === 'scroll' ? readFrameArt(m.artX) : readArt(artSource(), aw);
+        const { canvas, data } = art;
+        if (opaque(row(data, 0, aw)) && opaque(row(data, GAME - 1, aw))) {
+            const cols = wide
+                ? { left: 0, right: aw - 1, leftRows: Array(GAME).fill(0), rightRows: Array(GAME).fill(aw - 1) }
+                : chooseColumns(data, m.kind === 'old' ? OVERRIDES[fileOf(artSource().src)] : undefined);
+            const p = plan(g, scale, top, cols, wide, m.artX, aw);
+            const s = wide ? plan(g, scale, top, cols, false, 0, aw) : p;
+            const bands = (rows, q) => {
+                for (let y = 0; y < GAME; y++) {
+                    const y0 = q.dstY + Math.round((y * q.dstH) / GAME);
+                    const y1 = q.dstY + Math.round(((y + 1) * q.dstH) / GAME);
+                    x.drawImage(canvas, rows[y], y, 1, 1, q.dstX, y0, q.dstW, y1 - y0);
                 }
-                const bands = (rows, q) => {
-                    for (let y = 0; y < GAME; y++) {
-                        const y0 = q.dstY + Math.round((y * q.dstH) / GAME);
-                        const y1 = q.dstY + Math.round(((y + 1) * q.dstH) / GAME);
-                        x.drawImage(canvas, rows[y], y, 1, 1, q.dstX, y0, q.dstW, y1 - y0);
-                    }
-                };
-                if (!cols.leftFill) bands(cols.leftRows, p.left);
-                bands(cols.rightRows, p.right);
-                x.drawImage(canvas, 0, p.top.srcY, GAME, 1, p.top.dstX, p.top.dstY, p.top.dstW, p.top.dstH);
-                x.drawImage(canvas, 0, p.bottom.srcY, GAME, 1, p.bottom.dstX, p.bottom.dstY, p.bottom.dstW, p.bottom.dstH);
-                const corner = (cx, cy, dx, dy, dw, dh) => {
-                    const [r, gg, b] = cx === null ? cols.leftFill : px(data, cx, cy);
-                    x.fillStyle = `rgb(${r},${gg},${b})`;
-                    x.fillRect(dx, dy, dw, dh);
-                };
-                corner(cols.leftFill ? null : cols.leftRows[0], 0, 0, 0, p.left.dstW, p.top.dstH);
-                corner(cols.leftFill ? null : cols.leftRows[GAME - 1], GAME - 1, 0, p.bottom.dstY, p.left.dstW, p.bottom.dstH);
-                corner(cols.rightRows[0], 0, p.right.dstX, 0, p.right.dstW, p.top.dstH);
-                corner(cols.rightRows[GAME - 1], GAME - 1, p.right.dstX, p.bottom.dstY, p.right.dstW, p.bottom.dstH);
-                mul = mulFromSamples(wallSamples(data, frame));
-                if (mul < 1) {
-                    x.fillStyle = `rgba(0,0,0,${1 - mul})`;
-                    x.fillRect(0, 0, el.width, el.height);
-                }
-                drawn = true;
+            };
+            if (cols.leftFill) {
+                x.fillStyle = `rgb(${cols.leftFill.join(',')})`;
+                x.fillRect(s.left.dstX, s.left.dstY, s.left.dstW, s.left.dstH);
+            } else {
+                bands(cols.leftRows, s.left);
             }
+            bands(cols.rightRows, s.right);
+            x.drawImage(canvas, 0, p.top.srcY, aw, 1, p.top.dstX, p.top.dstY, p.top.dstW, p.top.dstH);
+            x.drawImage(canvas, 0, p.bottom.srcY, aw, 1, p.bottom.dstX, p.bottom.dstY, p.bottom.dstW, p.bottom.dstH);
+            const corner = (cx, cy, dx, dy, dw, dh) => {
+                const [r, gg, b] = cx === null ? cols.leftFill : px(data, cx, cy, aw);
+                x.fillStyle = `rgb(${r},${gg},${b})`;
+                x.fillRect(dx, dy, dw, dh);
+            };
+            corner(cols.leftFill ? null : cols.leftRows[0], 0, 0, 0, s.left.dstW, p.top.dstH);
+            corner(cols.leftFill ? null : cols.leftRows[GAME - 1], GAME - 1, 0, p.bottom.dstY, s.left.dstW, p.bottom.dstH);
+            corner(cols.rightRows[0], 0, s.right.dstX, 0, s.right.dstW, p.top.dstH);
+            corner(cols.rightRows[GAME - 1], GAME - 1, s.right.dstX, p.bottom.dstY, s.right.dstW, p.bottom.dstH);
+            if (m.kind !== 'scroll') mul = mulFromSamples(wallSamples(data, frame, aw, m.artX));
+            if (mul < 1) {
+                x.fillStyle = `rgba(0,0,0,${1 - mul})`;
+                x.fillRect(0, 0, el.width, el.height);
+            }
+            drawn = true;
         }
         if (!drawn) {
             // Not a plain image (or none): one colour taken from the frame's own edge.
-            const edge = [];
-            for (let y = 0; y < GAME; y++) edge.push(...frame.slice((y * GAME) * 4, (y * GAME) * 4 + 4), ...frame.slice((y * GAME + GAME - 1) * 4, (y * GAME + GAME - 1) * 4 + 4));
+            const edge = frameEdge(frame, m.artX);
             const [r, gg, b] = medianColor(edge);
             x.fillStyle = `rgb(${r},${gg},${b})`;
             x.fillRect(0, 0, el.width, el.height);
@@ -286,10 +318,20 @@
         return { mul, top, drawn };
     }
 
+    function frameEdge(frame, artX) {
+        const edge = [];
+        for (let y = 0; y < GAME; y++) {
+            const a = (y * ART_W + artX) * 4;
+            const b = (y * ART_W + artX + GAME - 1) * 4;
+            edge.push(...frame.slice(a, a + 4), ...frame.slice(b, b + 4));
+        }
+        return edge;
+    }
+
     function keyOf(g, scale, dpr) {
         const src = artSource();
         const bg = typeof App !== 'undefined' && App.background;
-        return [g.widthPx, g.heightPx, g.cutoutPx, scale, dpr, src ? src.src + ':' + src.w : 'none', bg && bg.image && bg.image.complete, typeof App !== 'undefined' && App.currentScene && App.currentScene.image].join('|');
+        return [g.widthPx, g.heightPx, g.cutoutPx, scale, dpr, src ? src.src + ':' + src.w : 'none', bg && bg.x, bg && bg.width, bg && bg.image && bg.image.complete, typeof App !== 'undefined' && App.currentScene && App.currentScene.image].join('|');
     }
 
     function tick(force) {
@@ -303,20 +345,17 @@
         let mul = lastMul;
         let changed = force || key !== lastKey;
         if (!changed) {
-            const src = artSource();
-            if (src) {
-                try {
-                    const frame = readFrame();
-                    mul = mulFromSamples(wallSamples(readArt(src).data, frame));
-                    if (shouldRepaint(lastMul, mul)) changed = true;
-                } catch (e) { /* unreadable frame: keep what is shown */ }
-            } else {
+            const m = modeOf();
+            try {
                 const frame = readFrame();
-                const edge = [];
-                for (let y = 0; y < GAME; y++) edge.push(...frame.slice(y * GAME * 4, y * GAME * 4 + 4));
-                const fill = medianColor(edge).join(',');
-                if (fill !== lastFill) { lastFill = fill; changed = true; }
-            }
+                if (m.kind === 'scroll') {
+                    const fill = medianColor(frameEdge(frame, m.artX)).join(',');
+                    if (fill !== lastFill) { lastFill = fill; changed = true; }
+                } else {
+                    mul = mulFromSamples(wallSamples(readArt(artSource(), m.aw).data, frame, m.aw, m.artX));
+                    if (shouldRepaint(lastMul, mul)) changed = true;
+                }
+            } catch (e) { /* unreadable frame: keep what is shown */ }
         }
         stats.ticks++;
         stats.tickMs += performance.now() - t0;

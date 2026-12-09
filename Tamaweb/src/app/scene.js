@@ -160,7 +160,7 @@ App.scene = {
         onLoad: () => {
             this.seaCreatureObject = new Object2d({
                 img: "resources/img/background/outside/vacation_sea_l_02.png",
-                x: 0,
+                x: PlayArea.OLD_X,
                 y: 15,
                 z: 7,
                 bobFloat: 0,
@@ -171,7 +171,7 @@ App.scene = {
 
             this.boatObject = new Object2d({
                 img: "resources/img/background/outside/vacation_sea_l_03.png",
-                x: 0,
+                x: PlayArea.OLD_X,
                 y: 0,
                 z: 6,
                 bobFloat: 1,
@@ -179,7 +179,7 @@ App.scene = {
 
             this.overlay = new Object2d({
                 img: "resources/img/misc/picture_overlay_01.png",
-                x: 0,
+                x: PlayArea.OLD_X,
                 y: 0,
                 z: 1000,
             });
@@ -218,7 +218,7 @@ App.scene = {
             });
             App.temp.platformObject = new Object2d({
                 img: "resources/img/misc/online_hub_01_front.png",
-                x: 0,
+                x: PlayArea.OLD_X,
                 y: 0,
                 z: App.constants.BACKGROUND_OBJECT_Z,
             });
@@ -341,7 +341,7 @@ App.scene = {
             this.underlay = new Object2d({
                 img: "resources/img/background/house/fortune_teller_01_underlay.png",
                 z: App.constants.BACKGROUND_Z - 1,
-                x: 0,
+                x: PlayArea.OLD_X,
                 y: 0,
             });
         },

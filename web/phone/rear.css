@@ -1,12 +1,12 @@
 /* Layout only: where the game sits on the rear display. Sizes come from geometry.js. */
 :root {
     --rear-scale: 6;
-    --rear-game: 576px;
-    --rear-left: 304px;
+    --rear-game: 972px;
+    --rear-game-h: 576px;
+    --rear-left: 2px;
     --rear-cutout: 300px;
     --rear-width: 976px;
     --rear-height: 596px;
-    --rear-side-left: 880px;
     --rear-play-left: 308px;
     --rear-play-width: 666px;
 }
@@ -64,12 +64,20 @@ body { position: relative; }
     border-radius: 0;
 }
 
-.screen-wrapper { height: var(--rear-game); }
+.screen-wrapper { height: var(--rear-game-h); }
 
-.graphics-canvas,
-.post-canvas {
+/* Transparent so the rear backdrop shows beside art that does not fill the 162-wide canvas. */
+.graphics-canvas {
+    background-color: transparent;
     width: var(--rear-game);
-    height: var(--rear-game);
+    height: var(--rear-game-h);
+    image-rendering: pixelated;
+}
+
+/* The post canvas stays 96x96 art px. */
+.post-canvas {
+    width: calc(var(--rear-game) * 96 / 162);
+    height: var(--rear-game-h);
     image-rendering: pixelated;
 }
 
@@ -79,17 +87,6 @@ body { position: relative; }
     top: 0;
     width: var(--rear-cutout);
     height: var(--rear-height);
-    pointer-events: none;
-    z-index: 20;
-}
-
-#phone-side {
-    position: absolute;
-    left: var(--rear-side-left);
-    top: 0;
-    width: calc(var(--rear-width) - var(--rear-side-left));
-    height: var(--rear-height);
-    image-rendering: pixelated;
     pointer-events: none;
     z-index: 20;
 }
@@ -236,7 +233,7 @@ body { position: relative; }
    game screen ends above it, scrolls inside that, and has finger-sized targets. */
 :root {
     --rear-bottom-blocked: 93px;
-    --rear-wrap-top: calc((var(--rear-height) - var(--rear-game)) / 2);
+    --rear-wrap-top: calc((var(--rear-height) - var(--rear-game-h)) / 2);
     --rear-usable: calc(var(--rear-height) - var(--rear-bottom-blocked) - var(--rear-wrap-top));
 }
 

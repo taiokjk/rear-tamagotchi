@@ -4,24 +4,27 @@
 window.PhoneWorld = window.PhoneWorld || {};
 
 (() => {
-    const GAME = 96;
+    const ART_W = 162;
+    const ART_H = 96;
     const FALLBACK = { widthPx: 976, heightPx: 596, cutoutPx: 300, cornerPx: 40, bottomBlockedPx: 93,
         // Lens circles in device px, estimated (about 8 px) from a photo of the 18 Pro Max; needs a device check.
         lenses: [{ cx: 145, cy: 143, r: 133 }, { cx: 141, cy: 444, r: 134 }],
     };
-    const GAP = 4;
 
     function scaleFor(g) {
-        return Math.max(1, Math.floor(Math.min(g.heightPx, g.widthPx - g.cutoutPx) / GAME));
+        return Math.max(1, Math.floor(Math.min(g.heightPx / ART_H, g.widthPx / ART_W)));
+    }
+
+    // Left edge of the centred canvas in device px.
+    function canvasLeft(g, scale) {
+        return Math.floor((g.widthPx - ART_W * scale) / 2);
     }
 
     // Play area (art x 51..161 of the 162-wide canvas) in device px, for menus. The canvas is centred on the display.
     const PLAY_X = 51;
     const PLAY_W = 111;
-    const ART_W = 162;
     function playRect(g, scale) {
-        const canvasLeft = Math.floor((g.widthPx - ART_W * scale) / 2);
-        return { left: canvasLeft + PLAY_X * scale, width: PLAY_W * scale };
+        return { left: canvasLeft(g, scale) + PLAY_X * scale, width: PLAY_W * scale };
     }
 
     function readGeometry() {
@@ -58,26 +61,26 @@ window.PhoneWorld = window.PhoneWorld || {};
         const css = (px) => px / dpr + 'px';
         const style = document.documentElement.style;
         style.setProperty('--rear-scale', String(scale));
-        style.setProperty('--rear-game', css(GAME * scale));
-        style.setProperty('--rear-left', css(g.cutoutPx + GAP));
+        style.setProperty('--rear-game', css(ART_W * scale));
+        style.setProperty('--rear-game-h', css(ART_H * scale));
+        style.setProperty('--rear-left', css(canvasLeft(g, scale)));
         style.setProperty('--rear-cutout', css(g.cutoutPx));
         style.setProperty('--rear-width', css(g.widthPx));
         style.setProperty('--rear-height', css(g.heightPx));
-        style.setProperty('--rear-side-left', css(g.cutoutPx + GAP + GAME * scale));
         const play = playRect(g, scale);
         style.setProperty('--rear-play-left', css(play.left));
         style.setProperty('--rear-play-width', css(play.width));
         style.setProperty('--rear-bottom-blocked', css(g.bottomBlockedPx));
         ensure('phone-backdrop', 'canvas');
         ensure('phone-carousel', 'div');
-        ensure('phone-side', 'canvas');
         PhoneWorld.geometry = g;
         PhoneWorld.scale = scale;
         return { scale, geometry: g };
     }
 
     PhoneWorld.scaleFor = scaleFor;
+    PhoneWorld.canvasLeft = canvasLeft;
     PhoneWorld.layout = layout;
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, playRect, FALLBACK };
+    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, playRect, canvasLeft, FALLBACK };
 })();

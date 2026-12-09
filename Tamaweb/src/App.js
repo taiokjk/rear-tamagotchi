@@ -330,7 +330,7 @@ const App = {
 
         App.darkOverlay = new Object2d({
             img: "resources/img/background/house/dark_overlay.png",
-            x: 0,
+            x: PlayArea.OLD_X,
             y: 0,
             z: 11,
             opacity: 0.85,
@@ -2168,6 +2168,9 @@ const App = {
                 bg.x = 0;
                 bg.width = PlayArea.OLD;
             }
+            // The sky shows through the art's windows only; outside the art the rear backdrop shows instead.
+            App.sky.x = bg.x;
+            App.sky.width = bg.width;
         };
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
@@ -2192,6 +2195,8 @@ const App = {
             if (isStale()) return;
             bg.x = PlayArea.OLD_X;
             bg.width = PlayArea.OLD;
+            App.sky.x = bg.x;
+            App.sky.width = bg.width;
         };
         img.addEventListener?.("load", onLoad);
         img.addEventListener?.("error", onError);
