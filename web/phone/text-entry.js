@@ -72,7 +72,9 @@
         return {
             focusin(field) {
                 if (!isTextField(field)) return;
-                const id = current && current.field === field ? current.id : 't' + Date.now().toString(36) + '-' + (++seq);
+                // Our own blur and the game's refocus can fire focusin again while the box is still up.
+                if (current && current.field === field) return;
+                const id = 't' + Date.now().toString(36) + '-' + (++seq);
                 const req = buildRequest(id, field, promptHtmlOf(field));
                 current = { id, field };
                 send(req);

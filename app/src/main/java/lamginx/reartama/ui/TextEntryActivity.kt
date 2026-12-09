@@ -32,6 +32,10 @@ import lamginx.reartama.service.TextEntry
 class TextEntryActivity : Activity() {
     private var request: TextEntry.Request? = null
     private var answered = false
+    /** A cancel that came before the request it cancels; that request must not be shown. */
+    private var cancelledId: String? = null
+    /** The request whose keyguard dismissal was already asked for, so it is asked once. */
+    private var keyguardAskedFor: String? = null
     private lateinit var title: TextView
     private lateinit var field: EditText
     private lateinit var done: Button
@@ -40,12 +44,27 @@ class TextEntryActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 RearActivity.ACTION_TEXT_PENDING -> {
-                    val r = TextEntry.Request.parse(intent.getStringExtra(RearActivity.EXTRA_JSON)) ?: return
+                    val json = intent.getStringExtra(RearActivity.EXTRA_JSON)
+                    if (json == null) {
+                        // Nothing is pending any more: there is nothing to type for.
+                        finish()
+                        return
+                    }
+                    val r = TextEntry.Request.parse(json) ?: return
+                    if (r.id == cancelledId) {
+                        cancelledId = null
+                        finish()
+                        return
+                    }
                     show(r)
                 }
                 RearActivity.ACTION_TEXT_CANCEL -> {
                     // The game moved on: close without answering.
-                    if (intent.getStringExtra(RearActivity.EXTRA_TEXT_ID) == request?.id) {
+                    val id = intent.getStringExtra(RearActivity.EXTRA_TEXT_ID) ?: return
+                    val shown = request
+                    if (shown == null) {
+                        cancelledId = id
+                    } else if (id == shown.id) {
                         answered = true
                         finish()
                     }
@@ -113,6 +132,7 @@ class TextEntryActivity : Activity() {
     private fun show(r: TextEntry.Request) {
         val first = request == null || request?.id != r.id
         request = r
+        cancelledId = null
         title.text = r.prompt.ifEmpty { "Type here" }
         field.hint = r.placeholder
         field.inputType = if (r.numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -121,17 +141,20 @@ class TextEntryActivity : Activity() {
             field.setText(r.value)
             field.setSelection(field.text.length)
         }
-        dismissKeyguardThenKeyboard()
+        dismissKeyguardThenKeyboard(r.id)
     }
 
     // A secure lock screen would hide the keyboard's field: ask to be unlocked first (the user
-    // confirms on the front), and raise the keyboard once it is.
-    private fun dismissKeyguardThenKeyboard() {
+    // confirms on the front), and raise the keyboard once it is. Asked once per request, and the
+    // callbacks act only while that request is still the one shown.
+    private fun dismissKeyguardThenKeyboard(id: String) {
         val kg = getSystemService(KeyguardManager::class.java)
         if (kg != null && kg.isKeyguardLocked && kg.isKeyguardSecure) {
+            if (keyguardAskedFor == id) return
+            keyguardAskedFor = id
             kg.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() { focusField() }
-                override fun onDismissCancelled() { answer(false) }
+                override fun onDismissSucceeded() { if (request?.id == id) focusField() }
+                override fun onDismissCancelled() { if (request?.id == id) answer(false) }
             })
         } else focusField()
     }

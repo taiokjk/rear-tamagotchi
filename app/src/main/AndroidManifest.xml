@@ -64,6 +64,7 @@
         <activity
             android:name=".ui.TextEntryActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.textentry"
             android:excludeFromRecents="true"

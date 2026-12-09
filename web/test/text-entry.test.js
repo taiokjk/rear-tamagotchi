@@ -84,20 +84,36 @@ test('stale result is ignored', () => {
     assert.strictEqual(p.buttons[0].clicked, 0);
 });
 
-test('controller: a field keeps its id, newer field replaces, detach cancels', () => {
+test('controller: a repeated focusin while pending sends nothing new', () => {
+    const sent = [];
+    const c = T.createController({ send: (r) => sent.push(r), cancel: () => {} });
+    const a = field();
+    c.focusin(a);
+    assert.strictEqual(sent.length, 1);
+    assert.ok(a.blurred >= 1);
+    c.focusin(a);
+    c.focusin(a);
+    assert.strictEqual(sent.length, 1);
+});
+
+test('controller: after an answer, focusin asks again with a new id', () => {
+    const sent = [];
+    const c = T.createController({ send: (r) => sent.push(r), cancel: () => {} });
+    const a = field();
+    c.focusin(a);
+    assert.ok(c.result({ id: sent[0].id, ok: false, text: '' }));
+    c.focusin(a);
+    assert.strictEqual(sent.length, 2);
+    assert.notStrictEqual(sent[0].id, sent[1].id);
+});
+
+test('controller: a newer field replaces, detach cancels once', () => {
     const sent = [], cancelled = [];
     const c = T.createController({ send: (r) => sent.push(r), cancel: (id) => cancelled.push(id) });
     const a = field(), b = field();
     c.focusin(a);
-    assert.strictEqual(sent.length, 1);
-    assert.ok(a.blurred >= 1);
-    // Tapping the field again (the front box was dismissed) asks again under the same id.
-    c.focusin(a);
-    assert.strictEqual(sent.length, 2);
-    assert.strictEqual(sent[0].id, sent[1].id);
     c.focusin(b);
-    assert.strictEqual(sent.length, 3);
-    sent.splice(0, 1);
+    assert.strictEqual(sent.length, 2);
     assert.notStrictEqual(sent[0].id, sent[1].id);
     assert.ok(!c.result({ id: sent[0].id, ok: true, text: 'late' }));
     assert.strictEqual(a.value, '');

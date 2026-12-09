@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -56,6 +57,7 @@ class PetService : Service() {
 
     /** The one front-box request in flight; a newer one replaces it. */
     @Volatile private var pendingText: TextEntry.Request? = null
+    private var textTimeout: Job? = null
 
     /** The window said it let its display go on purpose (double-tap dim). */
     @Volatile private var dozing = false
@@ -100,6 +102,7 @@ class PetService : Service() {
                     val request = TextEntry.Request.parse(intent.getStringExtra(RearActivity.EXTRA_JSON)) ?: return
                     // One pending request: a newer one replaces an older one, and the box shows it.
                     pendingText = request
+                    armTextTimeout(request.id)
                     scope.launch { safely("open text entry") { openTextEntry(request) } }
                 }
                 RearActivity.ACTION_TEXT_CANCEL -> {
@@ -247,14 +250,39 @@ class PetService : Service() {
             )
         } catch (e: Exception) {
             Log.w(TAG, "plain start of the text box failed for ${request.id}: ${e.message}")
+            // Nothing can show the box, so nothing will answer: drop the request rather than hold it.
+            if (pendingText?.id == request.id) pendingText = null
         }
     }
 
+    private fun armTextTimeout(id: String) {
+        textTimeout?.cancel()
+        textTimeout = scope.launch {
+            delay(TEXT_TIMEOUT_MS)
+            if (pendingText?.id != id) return@launch
+            pendingText = null
+            Log.i(TAG, "text request $id timed out unanswered")
+            // Closes the box, and answers the page as a Cancel so it forgets the request too.
+            sendBroadcast(
+                Intent(RearActivity.ACTION_TEXT_CANCEL).setPackage(packageName)
+                    .putExtra(RearActivity.EXTRA_TEXT_ID, id),
+            )
+            sendBroadcast(
+                Intent(RearActivity.ACTION_TEXT_RESULT).setPackage(packageName)
+                    .putExtra(RearActivity.EXTRA_TEXT_ID, id)
+                    .putExtra(RearActivity.EXTRA_TEXT_OK, false)
+                    .putExtra(RearActivity.EXTRA_TEXT, ""),
+            )
+        }
+    }
+
+    /** Answers the box's ask: the pending request, or an empty reply so the box closes itself. */
     private fun sendPendingText() {
-        val request = pendingText ?: return
+        val request = pendingText
         sendBroadcast(
-            Intent(RearActivity.ACTION_TEXT_PENDING).setPackage(packageName)
-                .putExtra(RearActivity.EXTRA_JSON, request.toJson()),
+            Intent(RearActivity.ACTION_TEXT_PENDING).setPackage(packageName).apply {
+                if (request != null) putExtra(RearActivity.EXTRA_JSON, request.toJson())
+            },
         )
     }
 
@@ -319,6 +347,8 @@ class PetService : Service() {
         private const val WENT_DARK_TOGETHER_MS = 1_500L
         /** Long enough for a fresh window to have registered its weather receiver. */
         private const val PLACED_SETTLE_MS = 1_500L
+        /** A text box nobody answers is closed after this, so the pending request cannot linger. */
+        private const val TEXT_TIMEOUT_MS = 5 * 60_000L
         const val ACTION_SHOW = "lamginx.reartama.SHOW"
         /** Settings to service: the temperature unit changed, so send the weather again. Package-scoped. */
         const val ACTION_UNIT_CHANGED = "lamginx.reartama.UNIT_CHANGED"

@@ -17,8 +17,23 @@ class TextEntryTest {
     @Test fun `clean caps length without splitting a surrogate pair`() {
         assertEquals(64, TextEntry.clean("x".repeat(500), null).length)
         assertEquals("xxx", TextEntry.clean("xxxxx", 3))
-        assertEquals("x", TextEntry.clean("x\uD83D\uDE00", 2))
         assertEquals(64, TextEntry.clean("x".repeat(500), 0).length)
+    }
+
+    @Test fun `clean truncates by code point and never splits a surrogate pair`() {
+        assertEquals("x", TextEntry.clean("x\uD83D\uDE00", 1))
+        assertEquals("x\uD83D\uDE00", TextEntry.clean("x\uD83D\uDE00", 2))
+        assertEquals("ab\uD83D\uDE00", TextEntry.clean("ab\uD83D\uDE00cd", 3))
+        assertEquals("ab", TextEntry.clean("ab\uD83D\uDE00", 2))
+        assertEquals("\uD83D\uDE00", TextEntry.clean("\uD83D\uDE00\uD83D\uDE01", 1))
+    }
+
+    @Test fun `clean keeps zero width joiner and variation selectors`() {
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69"
+        assertEquals(family, TextEntry.clean(family, null))
+        val heart = "\u2764\uFE0F"
+        assertEquals(heart, TextEntry.clean(heart, null))
+        assertEquals("\u2764\uFE0F", TextEntry.clean("\u2764\uFE0F\u202E", null))
     }
 
     @Test fun `clean trims`() {

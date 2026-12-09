@@ -21,7 +21,10 @@ object TextEntry {
 
     fun limit(maxLength: Int?): Int = if (maxLength == null || maxLength <= 0) DEFAULT_MAX else maxLength
 
-    /** Controls (newline, tab, NUL), bidi overrides and isolates removed, trimmed, at most [limit] chars. */
+    /**
+     * Controls (newline, tab, NUL), bidi overrides and isolates removed, trimmed, at most [limit]
+     * code points. Joiners and variation selectors stay, so emoji sequences survive.
+     */
     fun clean(text: String, maxLength: Int?): String {
         val sb = StringBuilder()
         var i = 0
@@ -33,14 +36,18 @@ object TextEntry {
         }
         val max = limit(maxLength)
         var s = sb.toString().trim()
-        if (s.length > max) {
-            val end = if (Character.isHighSurrogate(s[max - 1])) max - 1 else max
-            s = s.substring(0, end).trim()
+        if (s.codePointCount(0, s.length) > max) {
+            s = s.substring(0, s.offsetByCodePoints(0, max)).trim()
         }
         return s
     }
 
+    private const val ZWJ = 0x200D
+
+    private fun isVariationSelector(cp: Int): Boolean = cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF
+
     private fun isUnwanted(cp: Int): Boolean {
+        if (cp == ZWJ || isVariationSelector(cp)) return false
         if (Character.isISOControl(cp)) return true
         return when (Character.getType(cp).toByte()) {
             Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true
