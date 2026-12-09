@@ -9,10 +9,16 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
 
 ## What the room shows
 
+- **Background**: the room is extended to fill the whole rear display. The pet still stays right
+  of the cameras.
 - **Camera**: an item on the shelf. Tapping it opens the phone's camera app on the **rear** display.
+  The tap area has a fingertip-sized margin around the camera.
 - **Notifications**: a notification arrives as an envelope. Tap it within 8 seconds to read the
   full notification as a letter. If you don't, the pet carries the sending app's icon into the
   carousel around the cameras (8 slots, one per app, with a count badge; the oldest is evicted).
+- **Typing**: when the game asks for text (such as the pet's name), a box opens on the phone's
+  **front** screen with the keyboard. Done sends the text to the pet; Cancel or back cancels it.
+  Needs Shizuku running; otherwise it falls back to a plain start, which Android may block.
 - **Status**: time and date on the wall calendar and clock, weather as a picture, temperature on a
   thermometer, Wi-Fi as a router and cellular signal as a radio prop beside the room.
 - **Lock screen privacy**: while the phone is locked by a credential (secure lock), a notification
@@ -62,7 +68,8 @@ foreground service with a watchdog.
 `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` (status props), `ACCESS_COARSE_LOCATION`
 (weather per city, read in the foreground only), `POST_NOTIFICATIONS` and
 `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` (keep-alive), `RECEIVE_BOOT_COMPLETED`,
-plus notification-listener access you grant in Settings.
+plus notification-listener access you grant in Settings. `QUERY_ALL_PACKAGES` is used only to read
+the logo and name of the app that sent a notification.
 
 ## Network hosts
 
