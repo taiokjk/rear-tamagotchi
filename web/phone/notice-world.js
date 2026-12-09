@@ -31,7 +31,6 @@
         if (text !== undefined) e.textContent = text;
         return e;
     };
-    const iconUrl = (u) => 'url("' + u + '")';
     const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
     const initial = (n) => (n.app || n.pkg || '?').trim().charAt(0).toUpperCase() || '?';
 
@@ -219,8 +218,7 @@
         const from = envelopeRect();
         const fly = el('div', 'notice-fly');
         fly.dataset.key = w.key;
-        if (notice.icon) fly.style.backgroundImage = iconUrl(notice.icon);
-        else { fly.style.background = 'hsl(' + hue(notice.pkg) + ' 55% 55%)'; fly.textContent = initial(notice); }
+        PhoneWorld.showLogo(fly, notice);
         const layout = currentRing();
         const idx = slotIndexFor(notice.pkg, true);
         const to = layout.css[idx];
@@ -306,14 +304,11 @@
             const app = (known && known.app) || entry.pkg;
             s.setAttribute('aria-label', app + (entry.keys.length > 1 ? ', ' + entry.keys.length + ' notifications' : ''));
             const icon = s.firstChild;
-            if (entry.icon) {
-                icon.style.background = '';
-                icon.style.backgroundImage = iconUrl(entry.icon);
-                icon.textContent = '';
-            } else {
-                icon.style.backgroundImage = '';
-                icon.style.background = 'hsl(' + hue(entry.pkg) + ' 55% 55%)';
-                icon.textContent = initial(known || { app: '', pkg: entry.pkg });
+            const shown = icon.dataset.shown;
+            const want = entry.icon + '|' + (known ? known.app : '');
+            if (shown !== want) {
+                icon.dataset.shown = want;
+                PhoneWorld.showLogo(icon, { app: known ? known.app : '', pkg: entry.pkg, icon: entry.icon });
             }
             const badge = s.lastChild;
             badge.textContent = entry.keys.length > 1 ? String(entry.keys.length) : '';
@@ -363,8 +358,7 @@
 
         const head = el('div', 'notice-head');
         const ic = el('div', 'notice-head-icon');
-        if (n.icon) ic.style.backgroundImage = iconUrl(n.icon);
-        else { ic.style.background = 'hsl(' + hue(n.pkg) + ' 55% 55%)'; ic.textContent = initial(n); }
+        PhoneWorld.showLogo(ic, n);
         head.appendChild(ic);
         const meta = el('div', 'notice-head-meta');
         meta.appendChild(el('div', 'notice-app', n.app || n.pkg));

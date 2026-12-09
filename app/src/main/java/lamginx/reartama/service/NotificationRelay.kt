@@ -9,8 +9,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Parcelable
 import android.os.PowerManager
 import android.service.notification.NotificationListenerService
@@ -25,7 +27,7 @@ import lamginx.reartama.rear.RearActivity
  * Carries the phone's notifications to the pet's world (the `:rear` window) by package-scoped
  * broadcast. Needs notification access, granted by the user in Settings.
  *
- * What crosses is small: the app's label, a title, a text, a few expanded lines, a 32 px app
+ * What crosses is small: the app's label, a title, a text, a few expanded lines, a 96 px app
  * icon (as a file under `cacheDir/notice-icons/`, served to the page by the asset loader). Not
  * actions, not the extras bundle. The rear display faces away from the owner, so while the phone
  * is locked a notification that is not public shows only its app, via [NoticePrivacy].
@@ -195,16 +197,16 @@ class NotificationRelay : NotificationListenerService() {
             text = text.ifBlank { publicText },
         )
         if (!show) return null
-        writeIconOnce(sbn.packageName)
+        val hasIcon = writeIconOnce(sbn.packageName, n)
         val notice = Notice.of(
             key = sbn.key,
             pkg = sbn.packageName,
-            app = appLabel(sbn.packageName),
+            app = appLabel(sbn.packageName, n),
             title = title,
             text = text,
             lines = lines(n),
             postedAt = sbn.postTime,
-        )
+        ).let { if (hasIcon) it else it.copy(icon = "") }
         return Held(notice, n.visibility, publicTitle, publicText)
     }
 
@@ -223,18 +225,50 @@ class NotificationRelay : NotificationListenerService() {
         return listOfNotNull(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.takeIf { it.isNotBlank() })
     }
 
-    private fun appLabel(pkg: String): String = runCatching {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    }.getOrDefault(pkg)
+    /** The ApplicationInfo the sending app attached to its notification; readable without package visibility. */
+    private fun builderInfo(n: Notification): ApplicationInfo? = runCatching {
+        n.extras.getParcelable(EXTRA_BUILDER_APPLICATION_INFO, ApplicationInfo::class.java)
+    }.getOrNull()
 
-    /** The app's icon at [Notice.ICON_PX] square, written once per package; the page loads it by URL. */
-    private fun writeIconOnce(pkg: String) {
-        val stem = Notice.safePackage(pkg) ?: return
+    private fun appLabel(pkg: String, n: Notification): String {
+        val label = IconSource.firstUsable<String>(
+            listOf(
+                { builderInfo(n)?.loadLabel(packageManager)?.toString() },
+                { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() },
+            ),
+        )
+        return label?.takeIf { it.isNotBlank() } ?: pkg
+    }
+
+    /** Dropped once when the stored size changes, so old small logos are redrawn. */
+    private fun iconDir(): File {
         val dir = File(cacheDir, Notice.ICON_DIR).apply { mkdirs() }
+        val marker = File(dir, ".px${Notice.ICON_PX}")
+        if (!marker.exists()) {
+            dir.listFiles()?.forEach { it.delete() }
+            runCatching { marker.createNewFile() }
+        }
+        return dir
+    }
+
+    /**
+     * The app's logo at [Notice.ICON_PX] square, written once per package; the page loads it by URL.
+     * Returns whether the file is there.
+     */
+    private fun writeIconOnce(pkg: String, n: Notification): Boolean {
+        val stem = Notice.safePackage(pkg) ?: return false
+        val dir = iconDir()
         val file = File(dir, "$stem.png")
-        if (file.exists()) return
+        if (file.exists()) return true
         runCatching {
-            val d = packageManager.getApplicationIcon(pkg)
+            val d = IconSource.firstUsable<Drawable>(
+                listOf(
+                    { builderInfo(n)?.loadIcon(packageManager) },
+                    { packageManager.getApplicationIcon(pkg) },
+                    { n.getLargeIcon()?.loadDrawable(this) },
+                    { n.smallIcon?.loadDrawable(createPackageContext(pkg, 0)) },
+                ),
+            ) ?: error("no source gave a logo")
             val px = Notice.ICON_PX
             val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
             d.setBounds(0, 0, px, px)
@@ -243,6 +277,7 @@ class NotificationRelay : NotificationListenerService() {
             tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             if (!tmp.renameTo(file)) tmp.delete()
         }.onFailure { Log.w(TAG, "icon for $pkg not written: ${it.message}") }
+        return file.exists()
     }
 
     /** Taps open the notification's own content intent on the front display, if the key is one we hold. */
@@ -269,6 +304,9 @@ class NotificationRelay : NotificationListenerService() {
 
     companion object {
         private const val TAG = "ReartamaRelay"
+
+        // Notification.EXTRA_BUILDER_APPLICATION_INFO is @hide; its value is part of the stable extras.
+        private const val EXTRA_BUILDER_APPLICATION_INFO = "android.appInfo"
 
         /** Relay to PetService (which owns the Shizuku bridge): light the rear. Package-scoped. */
         const val ACTION_WAKE_REAR = "lamginx.reartama.WAKE_REAR"

@@ -90,5 +90,32 @@ window.PhoneWorld = window.PhoneWorld || {};
         if (store.remove(key)) emit({ type: 'removed', key });
     };
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { normalize, NoticeStore };
+    const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+    const initial = (n) => (n.app || n.pkg || '?').trim().charAt(0).toUpperCase() || '?';
+
+    /** Logo when there is a path and it loaded; otherwise the coloured letter. */
+    function applyIcon(el, n, loaded) {
+        if (n.icon && loaded !== false) {
+            el.style.background = '';
+            el.style.backgroundImage = 'url("' + n.icon + '")';
+            el.textContent = '';
+        } else {
+            el.style.backgroundImage = '';
+            el.style.background = 'hsl(' + hue(n.pkg) + ' 55% 55%)';
+            el.textContent = initial(n);
+        }
+    }
+
+    /** applyIcon, then drops to the letter if the image fails to load (404, bad file). */
+    function showLogo(el, n) {
+        applyIcon(el, n, true);
+        if (!n.icon || typeof Image === 'undefined') return;
+        const probe = new Image();
+        probe.onerror = () => applyIcon(el, n, false);
+        probe.src = n.icon;
+    }
+    PhoneWorld.applyIcon = applyIcon;
+    PhoneWorld.showLogo = showLogo;
+
+    if (typeof module !== 'undefined' && module.exports) module.exports = { normalize, NoticeStore, applyIcon };
 })();

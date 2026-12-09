@@ -43,7 +43,7 @@ data class Notice(
         const val MAX_LINE = 240
         const val MAX_KEY = 512
         const val ICON_DIR = "notice-icons"
-        const val ICON_PX = 32
+        const val ICON_PX = 96
 
         private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
 
