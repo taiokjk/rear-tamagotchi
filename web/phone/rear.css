@@ -148,9 +148,9 @@ body { position: relative; }
 
 .notice-letter {
     position: absolute;
-    left: var(--rear-left);
+    left: var(--rear-play-left);
     top: 0;
-    width: var(--rear-game);
+    width: var(--rear-play-width);
     height: calc(var(--rear-height) - var(--rear-bottom-blocked));
     box-sizing: border-box;
     z-index: 30;
