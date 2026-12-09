@@ -4,7 +4,7 @@ Original at x 51..146 untouched; x 0..50 and 147..161 painted here with colours 
 """
 import sys
 
-from home_a_lib import H, OLD_X, RX, W, CLEAR, Room, plane
+from home_a_lib import H, OLD_X, RX, W, CLEAR, Room, plane, persp_window
 
 
 def frame_picture(r, x0, y0, w, h, edge, bevel, mat, art_a, art_b, shadow=None):
@@ -351,7 +351,101 @@ def paint_05(furn):
         r.put(x, 44, navy); r.put(x, 45, pale); r.put(x, 46, navy); r.put(x, 47, deep)
     return r.save()
 
-ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05}
+
+# ------------------------------------------------------------------------------------------------ 06
+def paint_06(furn):
+    r = Room("06", furn)
+    o = r.o
+    from collections import Counter, defaultdict
+    vp = (77, -7)
+    cream, lav = o(0, 0), o(0, 20)
+    f_out, f_in, f_dk = (81, 92, 245, 255), (230, 255, 255, 255), o(0, 4)
+    floor_c, rug, rug_sh, skirt = o(0, 75), o(60, 90), o(56, 94), o(95, 66)
+    shadow = o(56, 62) if False else (196, 188, 170, 255)
+    glint = (255, 255, 255, 50)
+    # stripes: colour by k = x - y, measured from the wall (most frequent colour per diagonal)
+    votes = defaultdict(Counter)
+    for y in range(11, 38):
+        for x in range(14, 60):
+            votes[x - y][o(x, y)] += 1
+    for y in range(11, 32):
+        for x in range(60, 84):
+            votes[x - y][o(x, y)] += 1
+    seq = {k: c.most_common(1)[0][0] for k, c in votes.items()}
+    ks = sorted(seq)
+    # beyond the measured range the stripe sequence runs on: repeat it with a period of 63 diagonals
+    def stripe(k):
+        if k in seq:
+            return seq[k]
+        return seq[ks[0] + (k - ks[0]) % (ks[-1] - ks[0] + 1)]
+
+    # ---- left strip: side wall, ceiling line, skirting, floor
+    for x in range(OLD_X):
+        xo = x - OLD_X
+        top = round(4 - 0.25 * xo)
+        yf = 70 - xo
+        for y in range(H):
+            if y < top:
+                c = cream
+            elif y == top:
+                c = o(0, 4)
+            elif y < yf:
+                c = lav
+            elif y == yf:
+                c = o(0, 70)
+            else:
+                c = floor_c
+            r.put(x, y, c)
+    persp_window(r, vp, -44, -22, 14, 46, (f_out, f_in), (150, 170, 255, 255), CLEAR, glint)
+    for xo in range(-44, -21):
+        r.put(xo + OLD_X, round(plane(vp, -22, 46, xo)) + 1, o(0, 62) if False else (162, 170, 255, 255))
+    # blue rug corner shows at the bottom left, the original's rug runs on a floor level of 90 at x=0
+    for x in range(OLD_X):
+        xo = x - OLD_X
+        y0 = round(91 + 0.0 * xo)
+    # ---- right strip
+    wall_end = 57 if furn else 66
+    for xo in range(96, 111):
+        x = xo + OLD_X
+        for y in range(0, wall_end):
+            r.put(x, y, stripe(xo - y))
+    if not furn:
+        # the dresser (xo 84..97) ends two columns in: its right edge is mirrored about its centre
+        for xo in (96, 97):
+            for y in range(31, 66):
+                r.put(xo + OLD_X, y, o(181 - xo, y))
+        for xo in range(98, 111):
+            for y in range(31, 66):
+                r.put(xo + OLD_X, y, stripe(xo - y))
+    for x in range(RX, W):
+        r.put(x, wall_end, o(95, 57) if furn else skirt)
+        for y in range(wall_end + 1, H):
+            r.put(x, y, (245, 241, 230, 255))
+    # rug diamond continues to a right corner at about (98.6, 88)
+    for xo in range(96, 111):
+        x = xo + OLD_X
+        for y in range(76, H):
+            upper = 72 + 2.2 * (y - 76) if y <= 88 else None
+            lower = 93 + (91 - y) * 2
+            edge = min(upper if upper is not None else 999, lower)
+            if xo <= edge:
+                r.put(x, y, rug)
+            elif y > 88 and xo <= edge + 1:
+                r.put(x, y, rug_sh)
+    # shelves right of the dresser at the height of its top, with wall brackets; the radio and router stand on them
+    for (sy, x0) in ((18, RX + 2), (30, RX + 2)):
+        for x in range(x0, W):
+            r.put(x, sy, f_out)
+            r.put(x, sy + 1, f_in)
+            r.put(x, sy + 2, f_out)
+            r.put(x, sy + 3, shadow)
+        for bx in (x0 + 3, W - 4):
+            r.put(bx, sy + 3, f_out)
+            r.put(bx, sy + 4, f_out)
+            r.put(bx, sy + 5, f_out)
+    return r.save()
+
+ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05, "06": paint_06}
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
