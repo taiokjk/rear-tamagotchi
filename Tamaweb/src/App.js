@@ -2211,16 +2211,21 @@ const App = {
         if (!img) return obj;
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
-        if (w > 0) {
-            obj.x = PlayArea.overlayX(w, h);
-            return obj;
-        }
-        const onLoad = () => {
+        // Until the width is known the overlay sits at OLD_X, the placement for anything not full-width.
+        obj.x = w > 0 ? PlayArea.overlayX(w, h) : PlayArea.OLD_X;
+        if (w > 0) return obj;
+        const cleanup = () => {
             img.removeEventListener("load", onLoad);
+            img.removeEventListener("error", onError);
+        };
+        const onLoad = () => {
+            cleanup();
             if (obj.isRemoved) return;
             obj.x = PlayArea.overlayX(img.naturalWidth || img.width, img.naturalHeight || img.height);
         };
+        const onError = () => { cleanup(); };
         img.addEventListener?.("load", onLoad);
+        img.addEventListener?.("error", onError);
         return obj;
     },
     reloadScene(noPositionChange) {

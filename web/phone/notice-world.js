@@ -273,6 +273,7 @@
         const w = walk;
         walk = null;
         w.finished = true;
+        clearTimeout(w.landTimer);
         const pet = App.pet;
         if (pet) {
             pet.speedOverride = w.prevSpeed;
@@ -312,7 +313,7 @@
             perform(machine.walkDone(w.key));
         };
         fly.addEventListener('transitionend', land);
-        setTimeout(land, FLY_MS + 150);
+        w.landTimer = setTimeout(land, FLY_MS + 150);
     }
 
     function envelopeRect() {
@@ -395,7 +396,7 @@
     function letterNotices() {
         if (!letter) return [];
         const held = new Map(store().map((n) => [n.key, n]));
-        return letter.keys.map((k) => held.get(k)).filter(Boolean);
+        return letter.keys.map((k) => held.get(k)).filter((n) => n && machine.notice(n.key));
     }
 
     // Closing a letter without dismissing it leaves the notice on the phone, so it goes into the
@@ -475,7 +476,11 @@
         const close = el('button', 'notice-btn', 'Close');
         open.type = dismiss.type = close.type = 'button';
         open.addEventListener('click', () => { PhoneWorld.openNotice(n.key); closeLetter(); });
-        dismiss.addEventListener('click', () => { PhoneWorld.dismissNotice(n.key); });
+        dismiss.addEventListener('click', () => {
+            PhoneWorld.dismissNotice(n.key);
+            perform(machine.removed(n.key));
+            renderLetter();
+        });
         close.addEventListener('click', closeLetter);
         actions.append(open, dismiss, close);
         root.appendChild(actions);

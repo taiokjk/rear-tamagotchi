@@ -16,6 +16,7 @@
         let active = null; // the newest notice of the envelope on screen
         let members = []; // every notice grouped on that envelope (same pkg), oldest first
         let deadline = null; // null until the envelope is on screen
+        let shownAt = null; // when the envelope was first armed; joins can stretch the window to 2 x windowMs from here
         let walking = false;
         let queue = []; // waiting envelopes, one per app: {pkg, members}
         let clock = 0;
@@ -98,7 +99,7 @@
             if (active && active.pkg === n.pkg) {
                 members = members.concat(n);
                 if (!walking) active = n; // a walk in progress keeps the notice it set out with
-                if (!walking && deadline !== null) deadline = now + windowMs;
+                if (!walking && deadline !== null) deadline = Math.min(now + windowMs, shownAt + 2 * windowMs);
                 fx.push(sizeFx());
             } else if (waiting) {
                 waiting.members.push(n);
@@ -117,7 +118,10 @@
 
         function envelopeShown(now) {
             clock = now;
-            if (active && !walking && deadline === null) deadline = now + windowMs;
+            if (active && !walking && deadline === null) {
+                deadline = now + windowMs;
+                shownAt = now;
+            }
             return [];
         }
 
@@ -214,7 +218,7 @@
         }
 
         function walkDone(key) {
-            if (!active || !walking) return [];
+            if (!active || !walking || !members.some((m) => m.key === key)) return [];
             const all = members;
             active = null;
             members = [];

@@ -365,3 +365,35 @@ test('removing one grouped notice shrinks the envelope; the last one hides it', 
     assert.deepStrictEqual(types(m.removed('k1')), ['hideEnvelope']);
     assert.strictEqual(m.state().active, null);
 });
+
+test('same-app arrivals cannot keep an envelope on screen past 2 x windowMs', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.envelopeShown(0);
+    m.arrive(mk(2), 5000);
+    m.arrive(mk(3), 10000);
+    m.arrive(mk(4), 14000);
+    assert.deepStrictEqual(m.tick(15999, false), []);
+    assert.deepStrictEqual(types(m.tick(16000, false)), ['walkToCarousel']);
+});
+
+test('walkDone for a key outside the walking group is ignored', () => {
+    const m = createNotices();
+    m.arrive(mk(1), 0);
+    m.envelopeShown(0);
+    m.tick(8000, false);
+    assert.deepStrictEqual(m.walkDone('nope'), []);
+    assert.strictEqual(m.isWalking(), true);
+    assert.deepStrictEqual(types(m.walkDone('k1')), ['placeInCarousel']);
+    assert.deepStrictEqual(m.walkDone('k1'), []);
+});
+
+test('local removal after a letter dismiss is final and a later echoed removal is a no-op', () => {
+    const m = createNotices();
+    m.arrive(mk(1, 'pkg.a', OLD), 100000);
+    assert.strictEqual(m.state().carousel[0].keys.length, 1);
+    assert.deepStrictEqual(m.removed('k1'), [{ type: 'removeFromCarousel', pkg: 'pkg.a' }]);
+    assert.strictEqual(m.notice('k1'), null);
+    assert.deepStrictEqual(m.removed('k1'), []);
+    assert.strictEqual(m.state().carousel.length, 0);
+});
