@@ -57,7 +57,6 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
      `pm uninstall -k --user 0`, or suspended where HyperOS refuses; it stays on the phone and one
      tap restores it);
    - notification access;
-   - this app's own notification (the keep-alive notice);
    - no battery restrictions;
    - autostart (HyperOS does not report it, so this row never ticks).
 3. Optionally set the weather city, temperature unit and rear brightness, then **Show on back**.
@@ -70,8 +69,9 @@ foreground service with a watchdog.
 ## Permissions
 
 `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` (status props), `ACCESS_COARSE_LOCATION`
-(weather per city, read in the foreground only), `POST_NOTIFICATIONS` and
-`FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` (keep-alive), `RECEIVE_BOOT_COMPLETED`,
+(weather per city, read in the foreground only),
+`FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` (keep-alive; its required notice is kept
+out of the shade by not asking for `POST_NOTIFICATIONS`), `RECEIVE_BOOT_COMPLETED`,
 plus notification-listener access you grant in Settings. `QUERY_ALL_PACKAGES` is used only to read
 the logo and name of the app that sent a notification.
 

@@ -294,19 +294,31 @@ class PetService : Service() {
 
     private fun panelOn(): Boolean = displays.getDisplay(Panel.DISPLAY_ID)?.state == Display.STATE_ON
 
+    /**
+     * A foreground service must be handed a notification, but nobody should see it: the app does
+     * not hold POST_NOTIFICATIONS, so Android 13+ keeps it out of the shade (the service stays in
+     * the foreground all the same). The MIN channel keeps it silent and collapsed should the
+     * system show it anyway. A channel's importance cannot be lowered once created, hence the new
+     * id and the old channel deleted.
+     */
     private fun notification(): Notification {
         val mgr = getSystemService(NotificationManager::class.java)
-        mgr.createNotificationChannel(NotificationChannel(CHANNEL, "Rear Tamagotchi", NotificationManager.IMPORTANCE_LOW))
+        runCatching { mgr.deleteNotificationChannel(OLD_CHANNEL) }
+        mgr.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Keep-alive (hidden)", NotificationManager.IMPORTANCE_MIN).apply {
+                setShowBadge(false)
+            },
+        )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("Rear Tamagotchi")
-            .setContentText("Your pet is on the back")
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
             .setContentIntent(open)
             .setOngoing(true)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_DEFERRED)
             .build()
     }
 
@@ -337,7 +349,8 @@ class PetService : Service() {
 
     companion object {
         private const val TAG = "ReartamaPet"
-        private const val CHANNEL = "pet"
+        private const val CHANNEL = "pet_hidden"
+        private const val OLD_CHANNEL = "pet"
         /** Opaque to the shell; the window gets its config from ConfigStore and weather by broadcast. */
         private const val PAYLOAD = "{}"
         private const val NOTIFICATION_ID = 1

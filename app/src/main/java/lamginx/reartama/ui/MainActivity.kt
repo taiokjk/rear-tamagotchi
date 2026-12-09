@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.text.Editable
@@ -41,7 +40,6 @@ class MainActivity : Activity() {
     private lateinit var config: PetConfig
     private lateinit var bridge: ShizukuBridge
     private var locationAsked = false
-    private var notificationsAsked = false
     private var shizuku = ShizukuBridge.Status(running = false, granted = false, rearDisplayId = -1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,7 +104,6 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
             REQUEST_LOCATION -> refreshFix()
-            REQUEST_NOTIFICATIONS -> render()
         }
     }
 
@@ -241,11 +238,6 @@ class MainActivity : Activity() {
                                 postDelayed({ render() }, 1_000)
                             } else open(step)
                         Setup.Row.XIAOMI_REAR -> onXiaomiRearTapped()
-                        Setup.Row.POST_NOTIFICATIONS ->
-                            if (step.satisfied != true && !notificationsAsked && Build.VERSION.SDK_INT >= 33) {
-                                notificationsAsked = true
-                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-                            } else open(step)
                         else -> open(step)
                     }
                 }
@@ -283,6 +275,5 @@ class MainActivity : Activity() {
     private companion object {
         const val FIX_TIMEOUT_MS = 15_000L
         const val REQUEST_LOCATION = 4118
-        const val REQUEST_NOTIFICATIONS = 4119
     }
 }

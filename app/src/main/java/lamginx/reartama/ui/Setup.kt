@@ -1,6 +1,5 @@
 package lamginx.reartama.ui
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,13 +7,12 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import rikka.shizuku.Shizuku
 
 /** What has to be true before the pet can live on the rear display, and whether it is. */
 object Setup {
 
-    enum class Row { SHIZUKU, XIAOMI_REAR, NOTIFICATION_ACCESS, POST_NOTIFICATIONS, BATTERY, AUTOSTART }
+    enum class Row { SHIZUKU, XIAOMI_REAR, NOTIFICATION_ACCESS, BATTERY, AUTOSTART }
 
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     const val XIAOMI_REAR_APP = "com.xiaomi.subscreencenter"
@@ -86,17 +84,6 @@ object Setup {
                 "Lets the pet carry notifications into its world.",
                 satisfied = notificationAccess(context),
                 open = { Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS") },
-            ),
-            Step(
-                Row.POST_NOTIFICATIONS, "Notifications for the pet's service",
-                "Android 13 and later hide the keep-alive notice until this is allowed. Tap to allow it.",
-                satisfied = ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED,
-                open = {
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                },
             ),
             Step(
                 Row.BATTERY, "No battery restrictions",
