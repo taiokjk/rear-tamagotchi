@@ -1,0 +1,274 @@
+// Extends the room's background art over the whole rear display. The art (App.background's image)
+// is stretched outward from one edge column per side and one edge row top and bottom, so the pet,
+// furniture and wall items never smear. Night and dim rooms are matched by comparing a few wall
+// pixels of the finished game frame with the same pixels of the art (see BackdropModel.mulFromSamples).
+(() => {
+    const GAME = 96;
+    const GAP = 4;
+    const REPAINT_DELTA = 0.03;
+    const MIN_ART_LUMA = 8;
+
+    // Per-background source columns for art whose edge column is furniture or a pillar. Keys are
+    // file names under resources/img/background/. Unlisted files use column 0 (left) and 95 (right).
+    const OVERRIDES = {
+        // 02.png (the home room): the left edge is a door frame and every nearby column carries furniture
+        // lines, so the left side is the plain white wall instead of a stretched column.
+        '02.png': { leftFill: [255, 255, 255] },
+    };
+
+    const fileOf = (src) => String(src || '').split('?')[0].split('/').pop();
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const rgb = (c) => (Array.isArray(c) || ArrayBuffer.isView(c) ? [c[0], c[1], c[2]] : [c.r, c.g, c.b]);
+    const luma = (c) => { const [r, g, b] = rgb(c); return 0.299 * r + 0.587 * g + 0.114 * b; };
+
+    function plan(g, scale, gameTop, cols) {
+        const size = GAME * scale;
+        const left = g.cutoutPx + GAP;
+        const rightX = left + size;
+        const bottomY = gameTop + size;
+        const c = Object.assign({ left: 0, right: GAME - 1 }, cols);
+        return {
+            left: { srcX: c.left, dstX: 0, dstW: Math.max(0, left), dstY: gameTop, dstH: size },
+            right: { srcX: c.right, dstX: rightX, dstW: Math.max(0, g.widthPx - rightX), dstY: gameTop, dstH: size },
+            top: { srcY: 0, dstX: left, dstW: size, dstY: 0, dstH: Math.max(0, gameTop) },
+            bottom: { srcY: GAME - 1, dstX: left, dstW: size, dstY: bottomY, dstH: Math.max(0, g.heightPx - bottomY) },
+        };
+    }
+
+    function sourceColumns(imageSrc) {
+        const o = OVERRIDES[fileOf(imageSrc)] || {};
+        const cols = { left: o.left === undefined ? 0 : o.left, right: o.right === undefined ? GAME - 1 : o.right };
+        if (o.leftFill) cols.leftFill = o.leftFill;
+        return cols;
+    }
+
+    // How much darker the finished frame is than the art at one pixel: frame / art luminance.
+    function tintFrom(artPixel, framePixel) {
+        const a = luma(artPixel);
+        if (a < MIN_ART_LUMA) return { mul: 1 };
+        return { mul: clamp(luma(framePixel) / a, 0, 1) };
+    }
+
+    // Median over wall samples, so a pet or furniture standing on a few of them does not count.
+    function mulFromSamples(pairs) {
+        const muls = (pairs || []).filter(([a]) => luma(a) >= MIN_ART_LUMA).map(([a, f]) => tintFrom(a, f).mul).sort((p, q) => p - q);
+        if (!muls.length) return 1;
+        const m = muls.length >> 1;
+        return muls.length % 2 ? muls[m] : (muls[m - 1] + muls[m]) / 2;
+    }
+
+    const shouldRepaint = (prev, next) => Math.abs(prev - next) > REPAINT_DELTA;
+
+    function opaque(rgba) {
+        for (let i = 3; i < rgba.length; i += 4) if (rgba[i] < 255) return false;
+        return rgba.length > 0;
+    }
+
+    function medianColor(rgba) {
+        const ch = [[], [], []];
+        for (let i = 0; i + 3 < rgba.length; i += 4) for (let k = 0; k < 3; k++) ch[k].push(rgba[i + k]);
+        return ch.map((v) => v.sort((a, b) => a - b)[v.length >> 1] || 0);
+    }
+
+    const BackdropModel = { OVERRIDES, plan, sourceColumns, tintFrom, mulFromSamples, shouldRepaint, opaque, medianColor };
+
+    if (typeof module !== 'undefined' && module.exports) { module.exports = { BackdropModel }; return; }
+    window.BackdropModel = BackdropModel;
+    window.PhoneWorld = window.PhoneWorld || {};
+
+    const TICK_MS = 500;
+    const SAMPLE_GRID = 7;
+    let artCanvas = null;
+    let frameCanvas = null;
+    let lastKey = '';
+    let lastMul = 1;
+    let lastFill = '';
+    const stats = { paints: 0, ticks: 0, tickMs: 0, paintMs: 0 };
+
+    const mk = (w, h, opts) => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const x = c.getContext('2d', opts);
+        x.imageSmoothingEnabled = false;
+        return [c, x];
+    };
+
+    function backdropEl() {
+        let el = document.getElementById('phone-backdrop');
+        if (!el) {
+            el = document.createElement('canvas');
+            el.id = 'phone-backdrop';
+            document.body.appendChild(el);
+        }
+        return el;
+    }
+
+    function gameTopPx(g, scale, dpr) {
+        const c = typeof App !== 'undefined' && App.drawer && App.drawer.canvas;
+        const r = c && c.getBoundingClientRect();
+        if (r && r.height > 0) return Math.round(r.top * dpr);
+        return Math.floor((g.heightPx - GAME * scale) / 2);
+    }
+
+    function artSource() {
+        const bg = typeof App !== 'undefined' && App.background;
+        const img = bg && bg.image;
+        if (!img || !bg.imageSrc) return null;
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h || img.complete === false) return null;
+        return { img, w, h, src: bg.imageSrc };
+    }
+
+    function readArt(src) {
+        if (!artCanvas) artCanvas = mk(GAME, GAME, { willReadFrequently: true });
+        const [c, x] = artCanvas;
+        x.clearRect(0, 0, GAME, GAME);
+        x.drawImage(src.img, 0, 0, src.w, src.h, 0, 0, GAME, GAME);
+        return { canvas: c, data: x.getImageData(0, 0, GAME, GAME).data };
+    }
+
+    function readFrame() {
+        if (!frameCanvas) frameCanvas = mk(GAME, GAME, { willReadFrequently: true });
+        const [, x] = frameCanvas;
+        x.clearRect(0, 0, GAME, GAME);
+        x.drawImage(App.drawer.canvas, 0, 0, GAME, GAME);
+        return x.getImageData(0, 0, GAME, GAME).data;
+    }
+
+    const px = (d, x, y) => [d[(y * GAME + x) * 4], d[(y * GAME + x) * 4 + 1], d[(y * GAME + x) * 4 + 2]];
+
+    function wallSamples(art, frame) {
+        const pairs = [];
+        for (let j = 0; j < SAMPLE_GRID; j++) {
+            for (let i = 0; i < SAMPLE_GRID; i++) {
+                const x = Math.round(((i + 0.5) / SAMPLE_GRID) * (GAME - 1));
+                const y = Math.round(((j + 0.5) / SAMPLE_GRID) * (GAME - 1));
+                const o = (y * GAME + x) * 4;
+                if (art[o + 3] < 255 || frame[o + 3] < 255) continue;
+                pairs.push([px(art, x, y), px(frame, x, y)]);
+            }
+        }
+        return pairs;
+    }
+
+    function column(d, x) { const out = []; for (let y = 0; y < GAME; y++) out.push(...d.slice((y * GAME + x) * 4, (y * GAME + x) * 4 + 4)); return out; }
+    function row(d, y) { return Array.from(d.slice(y * GAME * 4, (y + 1) * GAME * 4)); }
+
+    function paint(el, g, scale, dpr) {
+        if (el.width !== g.widthPx || el.height !== g.heightPx) {
+            el.width = g.widthPx;
+            el.height = g.heightPx;
+        }
+        const x = el.getContext('2d');
+        x.imageSmoothingEnabled = false;
+        x.clearRect(0, 0, el.width, el.height);
+        const top = gameTopPx(g, scale, dpr);
+        const src = artSource();
+        const frame = readFrame();
+        let drawn = false;
+        let mul = 1;
+        if (src) {
+            const { canvas, data } = readArt(src);
+            const cols = sourceColumns(src.src);
+            const p = plan(g, scale, top, cols);
+            const edgesOpaque = opaque(column(data, cols.left)) && opaque(column(data, cols.right)) && opaque(row(data, 0)) && opaque(row(data, GAME - 1));
+            if (edgesOpaque) {
+                if (cols.leftFill) {
+                    x.fillStyle = `rgb(${cols.leftFill.join(',')})`;
+                    x.fillRect(p.left.dstX, p.left.dstY, p.left.dstW, p.left.dstH);
+                } else {
+                    x.drawImage(canvas, p.left.srcX, 0, 1, GAME, p.left.dstX, p.left.dstY, p.left.dstW, p.left.dstH);
+                }
+                x.drawImage(canvas, p.right.srcX, 0, 1, GAME, p.right.dstX, p.right.dstY, p.right.dstW, p.right.dstH);
+                x.drawImage(canvas, 0, p.top.srcY, GAME, 1, p.top.dstX, p.top.dstY, p.top.dstW, p.top.dstH);
+                x.drawImage(canvas, 0, p.bottom.srcY, GAME, 1, p.bottom.dstX, p.bottom.dstY, p.bottom.dstW, p.bottom.dstH);
+                const corner = (cx, cy, dx, dy, dw, dh) => {
+                    const [r, gg, b] = cx === null ? cols.leftFill : px(data, cx, cy);
+                    x.fillStyle = `rgb(${r},${gg},${b})`;
+                    x.fillRect(dx, dy, dw, dh);
+                };
+                corner(cols.leftFill ? null : cols.left, 0, 0, 0, p.left.dstW, p.top.dstH);
+                corner(cols.leftFill ? null : cols.left, GAME - 1, 0, p.bottom.dstY, p.left.dstW, p.bottom.dstH);
+                corner(cols.right, 0, p.right.dstX, 0, p.right.dstW, p.top.dstH);
+                corner(cols.right, GAME - 1, p.right.dstX, p.bottom.dstY, p.right.dstW, p.bottom.dstH);
+                mul = mulFromSamples(wallSamples(data, frame));
+                if (mul < 1) {
+                    x.fillStyle = `rgba(0,0,0,${1 - mul})`;
+                    x.fillRect(0, 0, el.width, el.height);
+                }
+                drawn = true;
+            }
+        }
+        if (!drawn) {
+            // Not a plain image (or none): one colour taken from the frame's own edge.
+            const edge = [];
+            for (let y = 0; y < GAME; y++) edge.push(...frame.slice((y * GAME) * 4, (y * GAME) * 4 + 4), ...frame.slice((y * GAME + GAME - 1) * 4, (y * GAME + GAME - 1) * 4 + 4));
+            const [r, gg, b] = medianColor(edge);
+            x.fillStyle = `rgb(${r},${gg},${b})`;
+            x.fillRect(0, 0, el.width, el.height);
+            mul = 1;
+        }
+        stats.paints++;
+        return { mul, top, drawn };
+    }
+
+    function keyOf(g, scale, dpr) {
+        const src = artSource();
+        const bg = typeof App !== 'undefined' && App.background;
+        return [g.widthPx, g.heightPx, g.cutoutPx, scale, dpr, src ? src.src + ':' + src.w : 'none', bg && bg.image && bg.image.complete, typeof App !== 'undefined' && App.currentScene && App.currentScene.image].join('|');
+    }
+
+    function tick(force) {
+        if (typeof App === 'undefined' || !App.drawer || !App.drawer.canvas || !App.background || !PhoneWorld.geometry || !PhoneWorld.scale) return;
+        const t0 = performance.now();
+        const g = PhoneWorld.geometry;
+        const scale = PhoneWorld.scale;
+        const dpr = window.devicePixelRatio || 1;
+        const key = keyOf(g, scale, dpr);
+        const el = backdropEl();
+        let mul = lastMul;
+        let changed = force || key !== lastKey;
+        if (!changed) {
+            const src = artSource();
+            if (src) {
+                try {
+                    const frame = readFrame();
+                    mul = mulFromSamples(wallSamples(readArt(src).data, frame));
+                    if (shouldRepaint(lastMul, mul)) changed = true;
+                } catch (e) { /* unreadable frame: keep what is shown */ }
+            } else {
+                const frame = readFrame();
+                const edge = [];
+                for (let y = 0; y < GAME; y++) edge.push(...frame.slice(y * GAME * 4, y * GAME * 4 + 4));
+                const fill = medianColor(edge).join(',');
+                if (fill !== lastFill) { lastFill = fill; changed = true; }
+            }
+        }
+        stats.ticks++;
+        stats.tickMs += performance.now() - t0;
+        if (!changed) return;
+        const t1 = performance.now();
+        try {
+            const r = paint(el, g, scale, dpr);
+            lastKey = key;
+            lastMul = r.mul;
+        } catch (e) {
+            console.warn('backdrop paint failed', e);
+        }
+        stats.paintMs += performance.now() - t1;
+    }
+
+    PhoneWorld.backdrop = { tick: () => tick(true), stats };
+
+    const origSetScene = typeof App !== 'undefined' && App.setScene;
+    if (origSetScene) {
+        App.setScene = function (...args) {
+            const r = origSetScene.apply(this, args);
+            lastKey = '';
+            return r;
+        };
+    }
+    setInterval(() => tick(false), TICK_MS);
+})();

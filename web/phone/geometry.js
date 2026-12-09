@@ -56,6 +56,7 @@ window.PhoneWorld = window.PhoneWorld || {};
         style.setProperty('--rear-height', css(g.heightPx));
         style.setProperty('--rear-side-left', css(g.cutoutPx + GAP + GAME * scale));
         style.setProperty('--rear-bottom-blocked', css(g.bottomBlockedPx));
+        ensure('phone-backdrop', 'canvas');
         ensure('phone-carousel', 'div');
         ensure('phone-side', 'canvas');
         PhoneWorld.geometry = g;

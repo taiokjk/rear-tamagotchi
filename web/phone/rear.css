@@ -18,8 +18,23 @@ html, body {
 
 body { position: relative; }
 
+/* Tamaweb's scrolling leaf pattern fills .root, so it would show in the strips above and below the game. */
+.bg-pattern { display: none; }
+
+#phone-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--rear-width);
+    height: var(--rear-height);
+    image-rendering: pixelated;
+    pointer-events: none;
+    z-index: 0;
+}
+
 .root {
     position: absolute;
+    z-index: 1;
     left: var(--rear-left);
     top: 0;
     width: var(--rear-game);
