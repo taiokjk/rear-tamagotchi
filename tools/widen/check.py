@@ -15,7 +15,12 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 BG = os.path.join(ROOT, "Tamaweb", "resources", "img", "background", "house")
 
 
+BG_ROOT = os.path.dirname(BG)
+
 def paths(name, furnishable):
+    # "outside/park_02.png" style: original kept as originals/outside-park_02.png
+    if "/" in name:
+        return os.path.join(HERE, "originals", name.replace("/", "-")), os.path.join(BG_ROOT, name)
     stem = name[:-4] if name.endswith(".png") else name
     if furnishable:
         return os.path.join(HERE, "originals", "furnishable-" + stem + ".png"), os.path.join(BG, "furnishable", stem + ".png")
