@@ -143,7 +143,7 @@ class Animal extends Pet {
         if (App.lastTime > this.nextRandomTargetSelect) {
             if(this.handleAutomaticInteractions()) return;
 
-            this.targetX = random(this.drawer.getRelativePositionX(0), this.drawer.getRelativePositionX(100) - this.spritesheet.cellSize);
+            this.targetX = random(PlayArea.X, PlayArea.X + PlayArea.WIDTH - this.spritesheet.cellSize);
             if(!random(0, 4)) {
                 this.targetX = App.pet.x - this.spritesheet.cellSize;
             }
@@ -156,8 +156,8 @@ class Animal extends Pet {
     getValidRandomYPosition(minY){
         const sceneMinY = minY || App.currentScene.animalMinY || 88;
         return random(
-            this.drawer.getRelativePositionX(100) - (this.spritesheet.cellSize / 2),
-            this.drawer.getRelativePositionX(sceneMinY) - this.spritesheet.cellSize
+            this.drawer.getRelativePositionY(100) - (this.spritesheet.cellSize / 2),
+            this.drawer.getRelativePositionY(sceneMinY) - this.spritesheet.cellSize
         );
     }
     handleAutomaticInteractions(){

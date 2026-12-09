@@ -1424,8 +1424,8 @@ class Pet extends Object2d {
     }
     getRandomValidPosition(axis = 'x'){
         return random(
-            this.drawer.getRelativePositionX(0),
-            this.drawer.getRelativePositionX(100) - this.spritesheet.cellSize,
+            PlayArea.X,
+            PlayArea.X + PlayArea.WIDTH - this.spritesheet.cellSize,
         );
     }
     jump(strength = 0.28, silent, onEndFn, gravity = 0.001){
@@ -1753,12 +1753,12 @@ class Pet extends Object2d {
 
             if(this.playing_current_target_x === undefined){
                 this.playing_current_target_x = true;
-                this.pet.targetX = 0;
+                this.pet.targetX = PlayArea.X;
             }
 
             if(this.pet.x == this.pet.targetX){
-                if(this.pet.targetX == 0) this.pet.targetX = 100 - this.pet.spritesheet.cellSize;
-                else this.pet.targetX = 0;
+                if(this.pet.targetX == PlayArea.X) this.pet.targetX = PlayArea.X + PlayArea.WIDTH - this.pet.spritesheet.cellSize;
+                else this.pet.targetX = PlayArea.X;
             }
         },
         moveCheck: function(){

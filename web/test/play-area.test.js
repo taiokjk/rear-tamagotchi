@@ -41,3 +41,9 @@ test('isFixedBackground: only 96x96 and 162x96 are placed; scrolling art is not'
     assert.ok(P.isFixedBackground(162, 96));
     for (const [w, h] of [[960, 96], [766, 764], [288, 96], [240, 240]]) assert.ok(!P.isFixedBackground(w, h));
 });
+
+test('pet wander bounds: left edge is the play area, right edge leaves room for the sprite', () => {
+    assert.strictEqual(P.clampX(0, 16), 51);
+    assert.strictEqual(P.resolveX('100%') - 16, 146);
+    assert.strictEqual(P.X + P.WIDTH - 16, 146);
+});

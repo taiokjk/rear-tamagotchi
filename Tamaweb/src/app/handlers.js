@@ -6966,7 +6966,7 @@ App.handlers = {
         // todo: this belongs in activities
         App.pet.stopMove();
         App.pet.triggerScriptedState("idle", App.INF, false, true);
-        App.pet.x = 20;
+        App.pet.x = PlayArea.X + 20;
         App.pet.y = App.scene.home.petY;
         App.toggleGameplayControls(false);
         Missions.done(Missions.TYPES.clean_room);
@@ -7025,7 +7025,7 @@ App.handlers = {
                     ];
                 }
 
-                if (this.x >= mop.width / 1.5) {
+                if (this.x >= PlayArea.ART - mop.width / 3) {
                     me.hidden = true;
                     App.pet.setState("idle");
 

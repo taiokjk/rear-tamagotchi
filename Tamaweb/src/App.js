@@ -2423,7 +2423,7 @@ const App = {
 
         this.spawnedAnimals = getSpawnableAnimals()?.map((animalDef) => {
             const animal = new Animal(animalDef, {
-                x: random(0, App.drawer.bounds.width),
+                x: random(PlayArea.X, PlayArea.X + PlayArea.WIDTH),
             });
             animal.y = animal.getValidRandomYPosition();
             return animal;
