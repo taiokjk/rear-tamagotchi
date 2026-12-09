@@ -173,6 +173,22 @@ for y in (4, 6, 8):
 s.box(12, 2, 9, 9, K, W)
 s.save('envelope.png')
 
+# opened envelope front, 48x12: a pocket with a V notch the letter shows through
+s = Sheet(48, 12)
+for x in range(48):
+    top = min(x, 47 - x) // 6
+    s.px(x, top, K)
+    for y in range(top + 1, 12):
+        s.px(x, y, CREAM)
+s.rect(0, 11, 48, 1, K)
+for y in range(12):
+    s.px(0, y, K)
+    s.px(47, y, K)
+for i in range(6):
+    s.px(1 + i, 10 - i, GREY)
+    s.px(46 - i, 10 - i, GREY)
+s.save('envelope-open.png')
+
 # carousel slot, 20x20: a brass porthole ring with a dark glass centre
 s = Sheet(20, 20)
 cx = cy = 9.5

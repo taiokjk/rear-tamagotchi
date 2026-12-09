@@ -13,8 +13,9 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
   of the cameras.
 - **Camera**: an item on the shelf. Tapping it opens the phone's camera app on the **rear** display.
   The tap area has a fingertip-sized margin around the camera.
-- **Notifications**: a notification arrives as an envelope. Tap it within 8 seconds to read the
-  full notification as a letter. If you don't, the pet carries the sending app's icon into the
+- **Notifications**: a notification arrives as an opened envelope with the app, the sender and the
+  first lines of the message sticking out of it. Tap it within 12 seconds to read the full
+  notification as a letter. If you don't, the letter slides back in and the pet carries the sending app's icon into the
   carousel around the cameras (8 slots, one per app, with a count badge; the oldest is evicted).
 - **Typing**: when the game asks for text (such as the pet's name), a box opens on the phone's
   **front** screen with the keyboard. Done sends the text to the pet; Cancel or back cancels it.

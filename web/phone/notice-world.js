@@ -7,15 +7,17 @@
     // App and Object2d are top-level consts in Tamaweb's classic scripts: globals, but not on window.
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.NoticeMachine || !window.PhoneWorld || !PhoneWorld.onNoticesChange) return;
     const { createNotices, carouselSlots, relativeTime, walkStatus } = window.NoticeMachine;
+    const Card = window.NoticeCard;
 
     const TICK_MS = 250;
     const ENVELOPE = { w: 22, h: 16, x: 37, y: 30 };
     const WALK_SPEED = 0.03;
     const WALK_MAX_MS = 20000;
     const FLY_MS = 650;
+    const CLOSE_MS = 450;
     const IMG_DIR = '../phone/img/';
 
-    const machine = createNotices({ windowMs: 8000, slots: 8, maxQueue: 3 });
+    const machine = createNotices({ windowMs: 12000, slots: 8, maxQueue: 3 });
     const store = () => PhoneWorld.notices();
 
     const sprites = {};
@@ -87,7 +89,83 @@
         return c;
     }
 
+    // ---- the opened envelope: a DOM card over the canvas, because 96 px of canvas cannot hold text ----
+    let card = null; // {el, paper, key, token, closing}
+    let cardToken = 0;
+
+    function placeCardEl() {
+        if (!card) return;
+        const canvas = App.drawer && App.drawer.canvas;
+        if (!canvas) return;
+        const r = canvas.getBoundingClientRect();
+        if (!r.width) return;
+        const p = Card.placeCard(r, ENVELOPE);
+        card.el.style.left = p.left + 'px';
+        card.el.style.width = p.width + 'px';
+        card.el.style.top = Math.max(0, p.bottom - card.el.offsetHeight) + 'px';
+    }
+
+    function removeCard() {
+        cardToken++;
+        if (card) card.el.remove();
+        card = null;
+    }
+
+    function mountCard(notice, obj) {
+        removeCard();
+        const m = Card.cardModel(notice);
+        const root = el('div', 'notice-card');
+        root.setAttribute('role', 'button');
+        root.setAttribute('aria-label', (m.app || 'Notification') + (m.title ? ': ' + m.title : '') + '. Tap to read');
+        const bob = el('div', 'notice-card-bob');
+        const paper = el('div', 'notice-card-paper');
+        const head = el('div', 'notice-card-head');
+        const ic = el('div', 'notice-card-icon');
+        PhoneWorld.showLogo(ic, notice);
+        head.append(ic, el('div', 'notice-card-app', m.app));
+        paper.appendChild(head);
+        if (m.title) paper.appendChild(el('div', 'notice-card-title', m.title));
+        if (m.body.length) {
+            const body = el('div', 'notice-card-body');
+            for (const l of m.body) body.appendChild(el('div', 'notice-card-line', l));
+            paper.appendChild(body);
+        }
+        bob.append(paper, el('div', 'notice-card-pocket'));
+        root.appendChild(bob);
+        // The game must not also act on a tap that lands on the card.
+        for (const t of ['mousedown', 'mouseup', 'touchstart', 'touchend', 'touchmove', 'mousemove', 'pointerdown', 'pointerup']) {
+            root.addEventListener(t, (ev) => ev.stopPropagation());
+        }
+        // click fires only when press and release were both on the card, so a drag across it is no tap.
+        root.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (!card || card.el !== root || card.closing) return;
+            perform(machine.tapEnvelope(Date.now()));
+        });
+        document.body.appendChild(root);
+        card = { el: root, paper, key: notice.key, token: ++cardToken, closing: false };
+        obj.hidden = true;
+        placeCardEl();
+    }
+
+    // The letter slides back into the envelope, then the closed envelope takes its place.
+    function closeCard(done) {
+        const c = card;
+        if (!c) { done(); return; }
+        c.closing = true;
+        c.el.style.pointerEvents = 'none';
+        c.paper.style.transform = 'translateY(' + (c.paper.offsetHeight + 8) + 'px)';
+        const token = c.token;
+        setTimeout(() => {
+            if (!card || card.token !== token) return;
+            if (envelopeObj && !envelopeObj.isRemoved) { envelopeObj.y = ENVELOPE.y; envelopeObj.hidden = false; }
+            removeCard();
+            done();
+        }, CLOSE_MS);
+    }
+
     function removeEnvelope() {
+        removeCard();
         if (envelopeObj && !envelopeObj.isRemoved) envelopeObj.removeObject();
         envelopeObj = null;
         envelopeFor = null;
@@ -143,6 +221,7 @@
         if (notice.icon) icon.src = notice.icon;
         envelopeObj = o;
         envelopeFor = notice.key;
+        try { if (Card) mountCard(notice, o); } catch (e) { removeCard(); o.hidden = false; console.warn('notice card failed', e); }
         machine.envelopeShown(Date.now());
         const pet = App.pet;
         if (!petBusy() && pet) {
@@ -420,7 +499,10 @@
                 switch (e.type) {
                     case 'showEnvelope': showEnvelope(e.notice); break;
                     case 'hideEnvelope': cancelWalk(); removeEnvelope(); break;
-                    case 'walkToCarousel': startWalk(e.notice); break;
+                    case 'walkToCarousel':
+                        if (card) closeCard(() => startWalk(e.notice));
+                        else startWalk(e.notice);
+                        break;
                     case 'openLetter': openLetter(e.notices, e.index); break;
                     case 'placeInCarousel':
                     case 'removeFromCarousel': break;
@@ -468,6 +550,7 @@
             const fx = machine.tick(Date.now(), petBusy());
             perform(fx);
             ensureEnvelope();
+            placeCardEl();
             if (letterEl) {
                 const t = letterEl.querySelector('.notice-when');
                 if (t) {
@@ -478,6 +561,6 @@
         } catch (e) { console.warn('notice tick failed', e); }
     }, TICK_MS);
 
-    window.addEventListener('resize', renderCarousel);
+    window.addEventListener('resize', () => { renderCarousel(); placeCardEl(); });
     PhoneWorld.noticeWorld = { machine, petBusy, perform, letterOpen: () => !!letter };
 })();
