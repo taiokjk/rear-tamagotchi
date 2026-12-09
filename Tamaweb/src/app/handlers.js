@@ -5968,14 +5968,28 @@ App.handlers = {
                 height: 96,
             });
             // a wide (162) room is cropped to the original 96 art window
-            const probe = new Image();
-            probe.onload = () => {
-                const p = PlayArea.bgPlacement(probe.naturalWidth, probe.naturalHeight);
-                if (!p.wide) return;
-                background.x = -PlayArea.OLD_X;
-                background.width = p.width;
+            const cropWide = (img) => {
+                const w = img && (img.naturalWidth || img.width);
+                const h = img && (img.naturalHeight || img.height);
+                if (!(w > 0)) return false;
+                const p = PlayArea.bgPlacement(w, h);
+                if (p.wide) {
+                    background.x = -PlayArea.OLD_X;
+                    background.width = p.width;
+                }
+                return true;
             };
-            probe.src = homeBackground;
+            const loadedBg =
+                App.preloadedResources?.[homeBackground] ||
+                (App.background?.imageSrc === homeBackground
+                    ? App.background.image
+                    : null);
+            if (!cropWide(loadedBg)) {
+                const probe = new Image();
+                probe.onload = () => cropWide(probe);
+                probe.src = homeBackground;
+                cropWide(probe);
+            }
 
             const characterPositions = ["50%", "20%", "80%"],
                 characterSpritePoses = [1, 11, 14, 8, 2, 12];
@@ -7022,15 +7036,14 @@ App.handlers = {
                 );
 
                 if (App.scene.home?.grimeOverlay) {
-                    const grimeClipX = Math.max(this.x + mop.width, 0);
-                    App.scene.home.grimeOverlay.clip = [
+                    const grime = App.scene.home.grimeOverlay;
+                    const grimeClipX = Math.max(this.x + mop.width, grime.x);
+                    const grimeRight = grime.x + grime.image.width;
+                    grime.clip = [
                         [grimeClipX, 0],
-                        [App.scene.home.grimeOverlay.image.width, 0],
-                        [
-                            App.scene.home.grimeOverlay.image.width,
-                            App.scene.home.grimeOverlay.image.height,
-                        ],
-                        [grimeClipX, App.scene.home.grimeOverlay.image.height],
+                        [grimeRight, 0],
+                        [grimeRight, grime.image.height],
+                        [grimeClipX, grime.image.height],
                     ];
                 }
 

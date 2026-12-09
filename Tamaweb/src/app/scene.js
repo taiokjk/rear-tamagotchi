@@ -48,7 +48,7 @@ App.scene = {
             // grime overlay
             this.grimeOverlay = new Object2d({
                 img: "resources/img/misc/interior_grime_01.png",
-                x: 0,
+                x: PlayArea.OLD_X,
                 y: 0,
                 z: 2,
                 invisible: true,

@@ -508,7 +508,7 @@ class Pet extends Object2d {
             this.eggObject.spritesheet.cellNumber = 2;
         }
 
-        this.eggObject.x = 40 + (motion * 1.5);
+        this.eggObject.x = PlayArea.centreX(this.eggObject.spritesheet.cellSize) + (motion * 1.5);
         this.setLocalZBasedOnSelf(this.eggObject);
 
         if(Date.now() > this.hatchTime){
