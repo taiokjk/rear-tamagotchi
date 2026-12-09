@@ -1,6 +1,6 @@
 # Tamaweb patches
 
-The `Tamaweb/` submodule is never edited. `app/build.gradle.kts` task `syncTamaweb` copies it to
+`Tamaweb/` is vendored into this repo as a normal folder and is edited directly (it is our internal source; upstream updates are not tracked). `app/build.gradle.kts` task `syncTamaweb` copies it to
 `build/generated/tamaweb/assets/tamaweb/` and rewrites `index.html` with `TamawebIndexPatch`
 (`buildSrc/`), then copies `web/phone/` to `assets/phone/`.
 
