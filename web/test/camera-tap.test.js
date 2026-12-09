@@ -81,6 +81,11 @@ test('overlayOpen: a visible screen/menu counts; hidden ones do not', () => {
     assert.strictEqual(T.overlayOpen([el({ rects: 0 }), el({})], styleOf), true);
 });
 
+test('overlayOpen: a text prompt (displayPrompt appends .generic-list-container.prompt to the wrapper) blocks the camera', () => {
+    const canvas = { ...el({}), tagName: 'CANVAS' };
+    assert.strictEqual(T.overlayOpen([canvas, el({ classes: ['generic-list-container', 'prompt'] })], styleOf), true);
+});
+
 function mk(extra) {
     let t = 1000;
     const g = T.createGesture(Object.assign({ now: () => t, hit: (p) => p.x < 100 && p.y < 100 }, extra));

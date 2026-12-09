@@ -224,6 +224,8 @@
     }
 
     function menuOpen() {
+        // The notice letter lives on body, not in the game's wrapper, and covers the camera.
+        if (window.PhoneWorld.noticeWorld && window.PhoneWorld.noticeWorld.letterOpen()) return true;
         const wrap = document.querySelector('.screen-wrapper');
         if (!wrap || !window.CameraTap) return false;
         return window.CameraTap.overlayOpen(wrap.children, (el) => window.getComputedStyle(el));
