@@ -280,7 +280,11 @@ class Drawer {
             );
         } else if (object.tileX) {
             const tileWidth = object.width || image.width;
-            for (let tx = x; tx < this.bounds.width; tx += tileWidth) {
+            // When mirrored (weather flips every frame) x is already in flipped space,
+            // so tile along the screen axis and mirror each tile position.
+            const startX = inverted ? -x - tileWidth : x;
+            for (let sx = startX; sx < this.bounds.width; sx += tileWidth) {
+                const tx = inverted ? -sx - tileWidth : sx;
                 this.context.drawImage(
                     image,
                     tx,
