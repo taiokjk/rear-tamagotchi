@@ -643,7 +643,138 @@ def paint_08(furn):
                 r.put(x, y, src)
     return r.save()
 
-ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05, "06": paint_06, "07": paint_07, "08": paint_08}
+
+# ------------------------------------------------------------------------------------------------ c_01
+def paint_c01(furn):
+    r = Room("c_01", furn)
+    o = r.o
+    glass = {(157, 137, 138, 255), (157, 152, 138, 255), (145, 129, 133, 255), (185, 160, 85, 255), (171, 121, 142, 255),
+             (126, 122, 110, 255), (172, 151, 80, 255), (148, 128, 68, 255), (159, 112, 137, 255), (159, 112, 137, 255)}
+    brick, brick_d = (205, 104, 61, 255), (164, 83, 49, 255)
+    P = 11
+    # ---- left strip: the brick wall runs on; its texture repeats every 11 columns with a 4-row drop per repeat so
+    # the diagonal courses stay continuous, window-glass tint replaced by plain brick
+    for x in range(OLD_X):
+        xo = x - OLD_X
+        t = (-xo + P - 1) // P
+        sx = xo % P
+        for y in range(H):
+            c = o(sx, y)
+            if c in glass and (t % 2 == 1 or y > 57):
+                c = brick if (sx + y) % 5 else brick_d
+            r.put(x, y, c)
+    # ---- right strip: sky with clouds, the rainbow river keeps flowing down-right, ground line carries on
+    sky, cl_w, cl_a, cl_d = o(70, 20), o(66, 0), o(60, 11) if False else (176, 237, 243, 255), (158, 227, 235, 255)
+    cl_w = (229, 255, 255, 255)
+    def cloud(cx, cy, rx, ry):
+        for xo in range(cx - rx, cx + rx + 1):
+            for y in range(cy - ry, cy + ry + 1):
+                e = ((xo - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+                if e <= 1:
+                    r.put(xo + OLD_X, y, cl_w if y < cy + ry * 0.45 else cl_a)
+                if 1 < e <= 1.18 and y > cy:
+                    r.put(xo + OLD_X, y, cl_a)
+    for xo in range(96, 111):
+        for y in range(0, 57):
+            r.put(xo + OLD_X, y, sky)
+    cloud(106, 6, 12, 3)
+    cloud(101, 33, 8, 2)
+    cloud(110, 45, 7, 3)
+    for xo in range(96, 111):
+        x = xo + OLD_X
+        k = xo - 95
+        r.put(x, 57, o(95, 57))
+        for y in range(58, H):
+            yy = round(y - 0.6 * k)
+            if yy < 59:
+                yy = 59 + (58 - yy) % 8
+            r.put(x, y, o(95 - (k % 3), yy))
+    return r.save()
+
+
+# ------------------------------------------------------------------------------------------------ 10 (and ex_01*)
+def line_room_10(stem, furn=False):
+    r = Room(stem, furn)
+    o = r.o
+    K, Wt = (0, 0, 0, 255), (255, 255, 255, 255)
+    r.fill_left(lambda x, y: Wt)
+    r.fill_right(lambda x, y: Wt)
+    # left: the side wall's baseboard diagonal (x + y = 70 in original coordinates) runs on down-left
+    for xo in range(-OLD_X, 1):
+        y = 70 - xo
+        r.put(xo + OLD_X, y, K)
+        if y + 1 < H:
+            r.put(xo + OLD_X + 1, y + 1, K) if False else None
+    # the door-frame bands (rows 8 and 11 at x=0) keep rising to the right, so to the left they fall away
+    for xo in range(-26, 1):
+        for c in (8, 11):
+            y = c - xo
+            if 0 <= y < H:
+                r.put(xo + OLD_X, y, K)
+    # right: the back-wall/floor lines run to the room's right corner at x = 98 and close with the hatch, like the
+    # left corner at x = 13; the side wall beyond has its own baseboard on the mirrored diagonal
+    cx = 98
+    for xo in range(96, 111):
+        if xo < cx:
+            r.put(xo + OLD_X, 55, K)
+            r.put(xo + OLD_X, 57, K)
+        else:
+            r.put(xo + OLD_X, 57 + (xo - cx) + 1, K)
+    for y in range(0, 58):
+        r.put(cx + OLD_X, y, K)
+    # window in the left side wall on the perspective plane of the door (lines converge on the vanishing point)
+    from home_a_lib import persp_window
+    persp_window(r, (77, -40), -44, -22, 12, 44, (K, Wt), K, Wt)
+    # picture frame on the right back wall, between the corner hatch and the new corner
+    r.box(OLD_X + 101, 14, OLD_X + 108, 30, K, Wt) if False else None
+    return r.save()
+
+
+def paint_10(furn):
+    return line_room_10("10", furn)
+
+
+# ------------------------------------------------------------------------------------------------ ex_01 / ex_01_fs
+def paint_ex(stem, furn):
+    """Window rooms: the side wall carries on to the left (its floor diagonal keeps falling at 45 deg); the right is the
+    reflection of the left wall so the curtain/window sits between two matching walls."""
+    r = Room(stem, furn)
+    o = r.o
+    floor = o(0, 95)
+    edge = (249, 160, 144, 255)
+    yb = 95
+    while yb > 0 and o(0, yb) == floor:
+        yb -= 1
+    yb += 1
+    def wall(xs):
+        xo = abs(xs) % 24
+        xo = xo if xo < 12 else 23 - xo
+        return xo
+    for x in range(OLD_X):
+        xo = x - OLD_X
+        yd = yb - xo
+        for y in range(H):
+            if y > yd:
+                c = floor
+            elif y == yd:
+                c = edge
+            else:
+                c = o(wall(xo), y) if o(wall(xo), y)[3] else o(0, y)
+                if c == edge and y > 60:
+                    c = o(0, y)
+            r.put(x, y, c)
+    for xo in range(96, 96 + 15):
+        k = xo - 96
+        for y in range(H):
+            sx = 12 - 1 - k if k < 12 else k - 12
+            c = o(sx, y)
+            if y >= yb - 2 and y > 0:
+                yd = yb + (k + 1)
+                c = floor if y > yd else (edge if y == yd else o(sx, min(y, yb - 3)))
+            r.put(xo + OLD_X, y, c)
+    return r.save()
+
+ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05, "06": paint_06, "07": paint_07, "08": paint_08, "c_01": paint_c01, "10": paint_10, "ex_01": lambda f: paint_ex("ex_01", f), "ex_01_fs": lambda f: paint_ex("ex_01_fs", f)}
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
