@@ -59,6 +59,7 @@ App.definitions = (() => {
         main_menu: [
             {
                 id: 'stats',
+                label: 'Stats',
                 name: '<i class="fa-solid fa-dashboard"></i>',
                 onclick: () => {
                     App.handlers.open_stats_menu();
@@ -66,6 +67,7 @@ App.definitions = (() => {
             },
             {
                 id: 'feeding',
+                label: 'Food',
                 name: '<i class="fa-solid fa-cutlery"></i>',
                 onclick: () => {
                     App.handlers.open_feeding_menu();
@@ -73,6 +75,7 @@ App.definitions = (() => {
             },
             {
                 id: 'bath',
+                label: 'Bath',
                 name: '<i class="fa-solid fa-bath"></i>',
                 onclick: () => {
                     // App.handlers.clean();
@@ -81,6 +84,7 @@ App.definitions = (() => {
             },
             {
                 id: 'care',
+                label: 'Care',
                 name: `<i class="fa-solid fa-house-chimney-user"></i>`,
                 onclick: () => {
                     App.handlers.open_care_menu();
@@ -88,6 +92,7 @@ App.definitions = (() => {
             },
             {
                 id: 'activity',
+                label: 'Go out',
                 name: '<i class="fa-solid fa-door-open"></i>',
                 onclick: () => {
                     App.handlers.open_activity_list();
@@ -95,6 +100,7 @@ App.definitions = (() => {
             },
             {
                 id: 'stuff',
+                label: 'Items',
                 name: '<i class="fa-solid fa-box-open"></i>',
                 onclick: () => {
                     App.handlers.open_stuff_menu();
@@ -102,6 +108,7 @@ App.definitions = (() => {
             },
             {
                 id: 'phone',
+                label: 'Phone',
                 name: '<i class="fa-solid fa-mobile-alt"></i>',
                 onclick: () => {
                     App.handlers.open_phone();
@@ -109,6 +116,7 @@ App.definitions = (() => {
             },
             {
                 id: 'settings',
+                label: 'Settings',
                 name: `<i class="fa-solid fa-gear"></i>`,
                 onclick: () => {
                     App.handlers.open_settings();

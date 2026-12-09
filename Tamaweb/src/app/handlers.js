@@ -564,6 +564,7 @@ App.handlers = {
             ...renderingMainMenu,
             {
                 name: App.getIcon("arrow-left back-sound", true),
+                label: "Back",
                 class: "back-sound back-btn",
                 onclick: () => {},
             },

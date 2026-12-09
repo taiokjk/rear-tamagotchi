@@ -3225,7 +3225,13 @@ const App = {
         listItems.forEach((item) => {
             let button = document.createElement("button");
             button.className = "grid-item " + (item.class ? item.class : "");
-            button.innerHTML = item.name;
+            if (item.label) {
+                button.classList.add("labelled");
+                list.classList.add("labelled-grid");
+                button.innerHTML = `<span class="grid-item-icon">${item.name}</span><span class="grid-item-label">${item.label}</span>`;
+            } else {
+                button.innerHTML = item.name;
+            }
             button.onclick = () => {
                 let result = item.onclick(button, list);
                 if (!result) {
