@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.graphics.drawable.AdaptiveIconDrawable
+import kotlin.math.roundToInt
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Parcelable
@@ -55,6 +57,7 @@ class NotificationRelay : NotificationListenerService() {
     // listener is unbound is answered from the book instead of being lost.
     override fun onCreate() {
         super.onCreate()
+        runCatching { clearStaleIcons() }
         ContextCompat.registerReceiver(
             this, fromRear,
             IntentFilter().apply {
@@ -197,11 +200,12 @@ class NotificationRelay : NotificationListenerService() {
             text = text.ifBlank { publicText },
         )
         if (!show) return null
-        val hasIcon = writeIconOnce(sbn.packageName, n)
+        val info = builderInfo(n)?.takeIf { it.packageName == sbn.packageName }
+        val hasIcon = writeIconOnce(sbn.packageName, n, info)
         val notice = Notice.of(
             key = sbn.key,
             pkg = sbn.packageName,
-            app = appLabel(sbn.packageName, n),
+            app = appLabel(sbn.packageName, info),
             title = title,
             text = text,
             lines = lines(n),
@@ -230,53 +234,81 @@ class NotificationRelay : NotificationListenerService() {
         n.extras.getParcelable(EXTRA_BUILDER_APPLICATION_INFO, ApplicationInfo::class.java)
     }.getOrNull()
 
-    private fun appLabel(pkg: String, n: Notification): String {
+    private fun appLabel(pkg: String, info: ApplicationInfo?): String {
         val label = IconSource.firstUsable<String>(
             listOf(
-                { builderInfo(n)?.loadLabel(packageManager)?.toString() },
                 { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() },
+                { info?.loadLabel(packageManager)?.toString() },
             ),
+            accept = { it.isNotBlank() },
         )
-        return label?.takeIf { it.isNotBlank() } ?: pkg
+        return label ?: pkg
     }
 
-    /** Dropped once when the stored size changes, so old small logos are redrawn. */
-    private fun iconDir(): File {
+    /** Dropped once (in onCreate) when the stored size changes, so old small logos are redrawn. */
+    private fun clearStaleIcons() {
         val dir = File(cacheDir, Notice.ICON_DIR).apply { mkdirs() }
         val marker = File(dir, ".px${Notice.ICON_PX}")
         if (!marker.exists()) {
             dir.listFiles()?.forEach { it.delete() }
             runCatching { marker.createNewFile() }
         }
-        return dir
+    }
+
+    private fun iconDir(): File = File(cacheDir, Notice.ICON_DIR).apply { mkdirs() }
+
+    private fun isDefaultIcon(d: Drawable): Boolean {
+        val def = packageManager.defaultActivityIcon
+        val a = d.constantState
+        val b = def.constantState
+        return d === def || (a != null && a == b)
+    }
+
+    /** Draws [d] as a launcher icon would show it: an adaptive icon's 72dp visible area fills the bitmap. */
+    private fun render(d: Drawable, px: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        if (d is AdaptiveIconDrawable) {
+            val pad = (px * 0.25f).roundToInt()
+            val outer = px + 2 * pad
+            canvas.clipRect(0, 0, px, px)
+            d.background?.apply { setBounds(-pad, -pad, -pad + outer, -pad + outer); draw(canvas) }
+            d.foreground?.apply { setBounds(-pad, -pad, -pad + outer, -pad + outer); draw(canvas) }
+        } else {
+            d.setBounds(0, 0, px, px)
+            d.draw(canvas)
+        }
+        return bmp
     }
 
     /**
      * The app's logo at [Notice.ICON_PX] square, written once per package; the page loads it by URL.
      * Returns whether the file is there.
      */
-    private fun writeIconOnce(pkg: String, n: Notification): Boolean {
+    @Synchronized
+    private fun writeIconOnce(pkg: String, n: Notification, info: ApplicationInfo?): Boolean {
         val stem = Notice.safePackage(pkg) ?: return false
         val dir = iconDir()
         val file = File(dir, "$stem.png")
         if (file.exists()) return true
+        val tmp = File(dir, "$stem.png.tmp")
         runCatching {
             val d = IconSource.firstUsable<Drawable>(
                 listOf(
-                    { builderInfo(n)?.loadIcon(packageManager) },
                     { packageManager.getApplicationIcon(pkg) },
+                    { info?.loadIcon(packageManager) },
                     { n.getLargeIcon()?.loadDrawable(this) },
                     { n.smallIcon?.loadDrawable(createPackageContext(pkg, 0)) },
                 ),
+                accept = { !isDefaultIcon(it) },
             ) ?: error("no source gave a logo")
-            val px = Notice.ICON_PX
-            val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-            d.setBounds(0, 0, px, px)
-            d.draw(Canvas(bmp))
-            val tmp = File(dir, "$stem.png.tmp")
+            val bmp = render(d, Notice.ICON_PX)
             tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            if (!tmp.renameTo(file)) tmp.delete()
-        }.onFailure { Log.w(TAG, "icon for $pkg not written: ${it.message}") }
+            if (!tmp.renameTo(file)) error("rename failed")
+        }.onFailure {
+            tmp.delete()
+            Log.w(TAG, "icon for $pkg not written: ${it.message}")
+        }
         return file.exists()
     }
 
