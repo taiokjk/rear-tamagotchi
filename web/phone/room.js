@@ -203,20 +203,125 @@
         return o;
     }
 
-    // True from a press that began on the camera until the finger lifts. Registered after Tamaweb's
-    // own listeners, so App.mouse already holds this event's position.
-    let pressedOnCamera = false;
-    const onPress = () => {
-        const cam = objects.find((o) => o.kind === 'camera' && !o.isRemoved);
-        pressedOnCamera = !!(cam && App.mouse.isInBounds && !cam.hidden &&
-            Object2d.checkAabbCollision({ x: App.mouse.x, y: App.mouse.y, width: 1, height: 1 }, cam.getBoundingBox()));
+    // The camera claims its touch before the game sees it. Tamaweb listens on document (bubble) and
+    // on the canvas' inline onclick; these listeners are on window in the capture phase, which runs
+    // before every one of those regardless of registration order, and stopImmediatePropagation()
+    // keeps the gesture from reaching them at all.
+    const TAP_SLOP_DEVICE_PX = 24;
+    const TAIL_MS = 700;
+    const DOWN = ['pointerdown', 'touchstart', 'mousedown'];
+    const MOVE = ['pointermove', 'touchmove', 'mousemove'];
+    const UP = ['pointerup', 'touchend', 'mouseup'];
+    const CANCEL = ['pointercancel', 'touchcancel'];
+    let gesture = null;
+    let tailUntil = 0;
+    let camBusy = false;
+
+    const pointOf = (e) => {
+        const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]) || e;
+        return { x: t.clientX, y: t.clientY };
     };
-    const onRelease = () => { pressedOnCamera = false; };
-    document.addEventListener('mousedown', onPress);
-    document.addEventListener('touchstart', onPress);
-    document.addEventListener('mouseup', onRelease);
-    document.addEventListener('touchend', onRelease);
-    document.addEventListener('touchcancel', onRelease);
+
+    function menuOpen() {
+        const wrap = document.querySelector('.screen-wrapper');
+        if (!wrap) return false;
+        return [...wrap.children].some((el) => {
+            if (el.tagName === 'CANVAS' || el.classList.contains('full-device-overlay') ||
+                el.classList.contains('save-indicator') || el.classList.contains('ringing-phone')) return false;
+            return el.style.display !== 'none' && el.hidden !== true;
+        });
+    }
+
+    function cameraTapArea() {
+        const cam = objects.find((o) => o.kind === 'camera' && !o.isRemoved);
+        if (!cam || cam.hidden || !window.CameraTap) return null;
+        const others = objects.filter((o) => o !== cam && !o.isRemoved && !o.hidden).map((o) => o.getBoundingBox());
+        const c = App.drawer.canvas;
+        return window.CameraTap.tapArea(cam.getBoundingBox(), others, { x: 0, y: 0, width: c.width, height: c.height });
+    }
+
+    function toGame(p) {
+        const c = App.drawer.canvas;
+        const r = c.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        return { x: (p.x - r.left) * (c.width / r.width), y: (p.y - r.top) * (c.height / r.height) };
+    }
+
+    function hitsCamera(p) {
+        if (App.currentScene !== App.scene.home || !window.CameraTap) return false;
+        const area = cameraTapArea();
+        const g = toGame(p);
+        return !!(area && g && window.CameraTap.cameraHit(g, area, menuOpen()));
+    }
+
+    function swallow(e) {
+        e.stopImmediatePropagation();
+        if (e.cancelable) e.preventDefault();
+    }
+
+    function openCamera() {
+        if (camBusy) return;
+        camBusy = true;
+        if (App.pet && typeof App.pet.jump === 'function') App.pet.jump();
+        setTimeout(() => {
+            camBusy = false;
+            try { window.AndroidPhone && window.AndroidPhone.openCamera(); } catch (e) { console.warn('openCamera failed', e); }
+        }, CAMERA_DELAY_MS);
+    }
+
+    const opts = { capture: true, passive: false };
+    for (const type of DOWN) {
+        window.addEventListener(type, (e) => {
+            const p = pointOf(e);
+            if (gesture && Date.now() - gesture.at < 5000) {
+                swallow(e);
+                return;
+            }
+            if (Date.now() < tailUntil && hitsCamera(p)) {
+                swallow(e);
+                return;
+            }
+            if (!hitsCamera(p)) return;
+            gesture = { x: p.x, y: p.y, at: Date.now(), cancelled: camBusy };
+            swallow(e);
+        }, opts);
+    }
+    for (const type of MOVE) {
+        window.addEventListener(type, (e) => {
+            if (!gesture) return;
+            const p = pointOf(e);
+            const dpr = window.devicePixelRatio || 1;
+            if (Math.hypot(p.x - gesture.x, p.y - gesture.y) * dpr > TAP_SLOP_DEVICE_PX) gesture.cancelled = true;
+            swallow(e);
+        }, opts);
+    }
+    for (const type of UP) {
+        window.addEventListener(type, (e) => {
+            if (!gesture) {
+                if (Date.now() < tailUntil) swallow(e);
+                return;
+            }
+            const p = pointOf(e);
+            const dpr = window.devicePixelRatio || 1;
+            const near = Math.hypot(p.x - gesture.x, p.y - gesture.y) * dpr <= TAP_SLOP_DEVICE_PX;
+            const ok = !gesture.cancelled && near;
+            gesture = null;
+            tailUntil = Date.now() + TAIL_MS;
+            swallow(e);
+            if (ok) openCamera();
+        }, opts);
+    }
+    for (const type of CANCEL) {
+        window.addEventListener(type, (e) => {
+            if (!gesture) return;
+            gesture = null;
+            tailUntil = Date.now() + TAIL_MS;
+            swallow(e);
+        }, opts);
+    }
+    window.addEventListener('click', (e) => {
+        if (gesture || Date.now() < tailUntil) swallow(e);
+    }, opts);
 
     function buildRoom() {
         const scene = App.currentSceneObject;
@@ -243,21 +348,6 @@
         add('thermometer', () => make('thermometer', L.thermometer[0], L.thermometer[1], () => renderers.thermometer(state)));
         add('camera', () => {
             const cam = make('camera', L.camera[0], L.camera[1], () => { const c = makeCanvas(18, 13); c.getContext('2d').drawImage(IMG.camera, 0, 0); return c; });
-            let busy = false;
-            // Set directly rather than through Object2d's onClick config so that a finger dragged
-            // across the camera is neither a tap nor swallowed from the game.
-            cam.onClick = () => {
-                if (busy || !pressedOnCamera) return;
-                busy = true;
-                pressedOnCamera = false;
-                App.mouse.isDown = false;
-                App.preventNextGameplayControl = true;
-                if (App.pet && typeof App.pet.jump === 'function') App.pet.jump();
-                setTimeout(() => {
-                    busy = false;
-                    try { window.AndroidPhone && window.AndroidPhone.openCamera(); } catch (e) { console.warn('openCamera failed', e); }
-                }, CAMERA_DELAY_MS);
-            };
             return cam;
         });
         if (!sideUsable()) {
