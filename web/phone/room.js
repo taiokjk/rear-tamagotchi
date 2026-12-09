@@ -6,7 +6,7 @@
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.WorldModel || !window.PhoneWorld) return;
     const M = window.WorldModel;
     const IMG_DIR = '../phone/img/';
-    const NAMES = ['camera', 'clock', 'calendar', 'thermometer', 'frame', 'weather', 'router', 'radio', 'flash', 'font'];
+    const NAMES = ['camera', 'clock', 'calendar', 'thermometer', 'table', 'frame', 'weather', 'router', 'radio', 'flash', 'font'];
     const WALL_Z = App.constants.BACKGROUND_Z + 0.5;
     const CAMERA_DELAY_MS = 400;
     const PLAY_X = 51;
@@ -42,7 +42,7 @@
     const whenLoaded = (f) => (loaded ? f() : waiting.push(f));
 
     const NEEDS = {
-        camera: ['camera'], clock: ['clock'], calendar: ['calendar', 'font'], thermometer: ['thermometer', 'font'],
+        camera: ['camera'], clock: ['clock', 'font'], table: ['table'], calendar: ['calendar', 'font'], thermometer: ['thermometer', 'font'],
         weather: ['frame', 'weather'], router: ['router'], radio: ['radio'],
     };
     const usable = (kind) => NEEDS[kind].every((n) => !FAILED.has(n));
@@ -59,7 +59,7 @@
         return c;
     }
 
-    const FONT = '0123456789°-ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const FONT = '0123456789°-ABCDEFGHIJKLMNOPQRSTUVWXYZ%';
     const tinted = {};
     function fontFor(color) {
         if (!tinted[color]) {
@@ -92,50 +92,72 @@
     }
 
     const renderers = {
-        clock(date) {
-            const c = makeCanvas(13, 13);
+        clock(date, st) {
+            const c = makeCanvas(22, 18);
             const x = c.getContext('2d');
             x.drawImage(IMG.clock, 0, 0);
-            const { hourDeg, minuteDeg } = M.clockHands(date);
-            const tip = (deg, len) => [6 + Math.sin((deg * Math.PI) / 180) * len, 6 - Math.cos((deg * Math.PI) / 180) * len];
-            const m = tip(minuteDeg, 4.6);
-            const h = tip(hourDeg, 3);
-            line(x, 6, 6, h[0], h[1], RED);
-            line(x, 6, 6, m[0], m[1], INK);
-            x.fillStyle = INK;
-            x.fillRect(6, 6, 1, 1);
+            const t = M.clockDigits(date, st.hour12);
+            const LCD_INK = '#23331f';
+            const digits = t.hh + t.mm;
+            const w = digits.length * 4 + 1;
+            let cx = Math.round(11 - w / 2);
+            drawText(x, t.hh, cx, 3, LCD_INK);
+            cx += t.hh.length * 4;
+            x.fillStyle = LCD_INK;
+            x.fillRect(cx, 4, 1, 1);
+            x.fillRect(cx, 6, 1, 1);
+            drawText(x, t.mm, cx + 2, 3, LCD_INK);
+            const known = st.batteryPct >= 0;
+            const fill = known ? Math.max(1, Math.round((st.batteryPct / 100) * 16)) : 0;
+            x.fillStyle = '#8fa886';
+            x.fillRect(3, 9, 16, 1);
+            x.fillStyle = known ? LCD_INK : '#8fa886';
+            if (fill) x.fillRect(3, 9, fill, 1);
+            const label = M.batteryText(st.batteryPct);
+            drawCentered(x, label, st.charging ? 9.5 : 11, 11, LCD_INK);
+            if (st.charging) {
+                x.fillStyle = LCD_INK;
+                for (const [bx, by] of [[17, 11], [16, 12], [17, 12], [16, 13], [17, 14]]) x.fillRect(bx - 1, by, 1, 1);
+            }
+            return c;
+        },
+        table() {
+            const c = makeCanvas(22, 13);
+            c.getContext('2d').drawImage(IMG.table, 0, 0);
             return c;
         },
         calendar(date) {
-            const c = makeCanvas(17, 27);
+            const c = makeCanvas(16, 26);
             const x = c.getContext('2d');
             x.drawImage(IMG.calendar, 0, 0);
             const t = M.calendarText(date);
-            drawCentered(x, t.month, 8, 2, WHITE);
-            drawCentered(x, t.day, 8.5, 10, INK, 2);
-            drawCentered(x, t.weekday, 8, 21, RED);
+            drawCentered(x, t.month, 7.5, 2, WHITE);
+            drawCentered(x, t.day, 8, 10, INK, 2);
+            drawCentered(x, t.weekday, 7.5, 20, RED);
             return c;
         },
         weather(state) {
-            const c = makeCanvas(13, 13);
+            const c = makeCanvas(11, 11);
             const x = c.getContext('2d');
             x.drawImage(IMG.frame, 0, 0);
             const i = state.weather in WEATHER_FRAME ? WEATHER_FRAME[state.weather] : 6;
-            x.drawImage(IMG.weather, i * 11, 0, 11, 11, 1, 1, 11, 11);
+            x.drawImage(IMG.weather, i * 11 + 1, 1, 9, 9, 1, 1, 9, 9);
             return c;
         },
         thermometer(state) {
-            const c = makeCanvas(17, 24);
+            const c = makeCanvas(11, 15);
             const x = c.getContext('2d');
             x.drawImage(IMG.thermometer, 0, 0);
             const known = state.tempC !== null;
             x.fillStyle = known ? RED : '#9aa0aa';
-            x.fillRect(5, 12, 7, 4);
-            const h = Math.round(M.thermoFill(state.tempC) * 11);
-            if (known && h > 0) x.fillRect(7, 12 - h, 3, h);
-            x.fillStyle = '#5c606e';
-            x.fillRect(1, 18, 15, 6);
-            drawCentered(x, M.tempLabel(state.tempC, state.unit), 8.5, 19, WHITE);
+            x.fillRect(4, 5, 3, 3);
+            const h = Math.round(M.thermoFill(state.tempC) * 4);
+            if (known && h > 0) x.fillRect(5, 5 - h, 1, h);
+            x.fillStyle = '#2f3342';
+            x.fillRect(0, 9, 11, 6);
+            let label = M.tempLabel(state.tempC, state.unit);
+            if (textWidth(label, 1) > 11) label = label.replace('°', '');
+            drawCentered(x, label, 5.5, 10, WHITE);
             return c;
         },
         router(state) {
@@ -303,7 +325,8 @@
         };
         const add = (kind, o) => { if (usable(kind)) objects.push(o()); };
         add('calendar', () => dated('calendar', renderers.calendar));
-        add('clock', () => dated('clock', renderers.clock));
+        add('clock', () => dated('clock', (d) => renderers.clock(d, state)));
+        if (L.table) add('table', () => make('table', L.table[0], L.table[1], () => renderers.table(), { z: WALL_Z - 0.1 }));
         add('weather', () => make('weather', L.weather[0], L.weather[1], () => renderers.weather(state)));
         add('thermometer', () => make('thermometer', L.thermometer[0], L.thermometer[1], () => renderers.thermometer(state)));
         add('camera', () => {
@@ -317,7 +340,7 @@
     function refresh() {
         for (const o of objects) {
             if (o.isRemoved) continue;
-            if (o.kind === 'weather' || o.kind === 'thermometer' || o.kind === 'router' || o.kind === 'radio') o.image = o.render();
+            if (o.kind === 'weather' || o.kind === 'thermometer' || o.kind === 'clock' || o.kind === 'router' || o.kind === 'radio') o.image = o.render();
         }
     }
 

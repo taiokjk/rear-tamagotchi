@@ -23,6 +23,8 @@ class PhoneStateTracker(
     private var airplane = false
     private var reading: WeatherReading? = null
     private var unit = "C"
+    private var battery = -1
+    private var charging = false
     val currentUnit: String get() = unit
     private var running = false
     private var lastSent: PhoneState? = null
@@ -59,6 +61,8 @@ class PhoneStateTracker(
         wifi = -1
         wifiNetwork = null
         cell = -1
+        battery = -1
+        charging = false
     }
 
     fun onWifi(network: Any, level: Int) {
@@ -85,6 +89,12 @@ class PhoneStateTracker(
         changed()
     }
 
+    fun onBattery(pct: Int, charging: Boolean) {
+        battery = pct
+        this.charging = charging
+        changed()
+    }
+
     fun setWeather(r: WeatherReading?) {
         if (r != null) reading = r
         changed()
@@ -104,7 +114,7 @@ class PhoneStateTracker(
     }
 
     private fun publish() {
-        current = PhoneState.compose(wifi, cell, airplane, reading, now(), unit)
+        current = PhoneState.compose(wifi, cell, airplane, reading, now(), unit, battery, charging)
     }
 
     private fun changed() {

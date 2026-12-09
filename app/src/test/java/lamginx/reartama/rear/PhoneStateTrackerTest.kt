@@ -104,4 +104,13 @@ class PhoneStateTrackerTest {
         assertEquals("F", sent.last().unit)
         assertEquals("C", PhoneState.parseUnit(null, "C"))
     }
+
+    @Test fun `battery reaches the state and a stop forgets it`() {
+        tracker.start(false, "C")
+        tracker.onBattery(64, true)
+        advance(600)
+        assertEquals(64, sent.last().batteryPct)
+        assertTrue(sent.last().charging)
+        tracker.stop()
+    }
 }

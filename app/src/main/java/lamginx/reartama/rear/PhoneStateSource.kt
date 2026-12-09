@@ -9,6 +9,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiInfo
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -19,7 +20,7 @@ import android.util.Log
 import lamginx.reartama.data.WeatherReading
 
 /**
- * The phone's Wi-Fi, cellular and airplane state plus the latest weather, as one [PhoneState].
+ * The phone's Wi-Fi, cellular, airplane and battery state plus the latest weather, as one [PhoneState].
  * Event-driven, and listening only between [start] and [stop] (the activity's started window).
  * Changes are coalesced for [PhoneStateTracker.DEBOUNCE_MS]; [current] always holds the whole state for a re-push.
  *
@@ -72,6 +73,12 @@ class PhoneStateSource(
         }
     }
 
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            readBattery(intent)
+        }
+    }
+
     fun start() {
         if (running) return
         running = true
@@ -85,6 +92,8 @@ class PhoneStateSource(
         runCatching { telephony.registerTelephonyCallback(context.mainExecutor, cellCallback) }
             .onFailure { Log.w(TAG, "telephony callback failed: ${it.message}") }
         context.registerReceiver(airplaneReceiver, IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        val sticky = context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        if (sticky != null) readBattery(sticky)
         tracker.start(readAirplane())
     }
 
@@ -95,6 +104,7 @@ class PhoneStateSource(
         runCatching { connectivity.unregisterNetworkCallback(wifiCallback) }
         runCatching { telephony.unregisterTelephonyCallback(cellCallback) }
         runCatching { context.unregisterReceiver(airplaneReceiver) }
+        runCatching { context.unregisterReceiver(batteryReceiver) }
     }
 
     /**
@@ -104,6 +114,16 @@ class PhoneStateSource(
     fun setWeather(json: String?, unit: String?) {
         tracker.setUnit(PhoneState.parseUnit(unit, tracker.currentUnit))
         tracker.setWeather(PhoneState.parseReading(json))
+    }
+
+    private fun readBattery(intent: Intent) {
+        val pct = PhoneState.batteryPercent(
+            intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
+            intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1),
+        )
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        tracker.onBattery(pct, charging)
     }
 
     private fun readAirplane(): Boolean =

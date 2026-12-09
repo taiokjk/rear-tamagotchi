@@ -27,11 +27,15 @@
         return 'bars';
     }
 
-    function clockHands(date) {
-        const h = date.getHours() % 12;
-        const m = date.getMinutes();
-        return { hourDeg: h * 30 + m * 0.5, minuteDeg: m * 6 };
+    /** The digits the clock shows. 12-hour has no leading zero and 12 for midnight and noon. */
+    function clockDigits(date, h12) {
+        const h = date.getHours();
+        const hh = h12 ? h % 12 || 12 : h;
+        return { hh: h12 ? String(hh) : String(hh).padStart(2, '0'), mm: String(date.getMinutes()).padStart(2, '0') };
     }
+
+    /** The battery line: percent text, or "--" while unknown. */
+    const batteryText = (pct) => (isNum(pct) && pct >= 0 && pct <= 100 ? (pct === 100 ? '100' : pct + '%') : '--');
 
     function calendarText(date) {
         return { day: String(date.getDate()), month: MONTHS[date.getMonth()], weekday: WEEKDAYS[date.getDay()] };
@@ -56,22 +60,25 @@
     // background's file name. Everything lies in the play area (art x 51..161) above the furniture; the camera, the only
     // tappable one, stays far above the rear display's untouchable bottom band.
     const SIZES = {
-        calendar: [17, 27], clock: [13, 13], weather: [13, 13], thermometer: [17, 24], camera: [18, 13],
-        router: [16, 12], radio: [16, 16],
+        calendar: [16, 26], clock: [22, 18], weather: [11, 11], thermometer: [11, 15], camera: [18, 13],
+        router: [16, 12], radio: [16, 16], table: [22, 13],
     };
     const DEFAULT_LAYOUT = {
-        calendar: [53, 2], clock: [72, 2], weather: [72, 17], thermometer: [89, 2], camera: [121, 4],
+        calendar: [53, 2], clock: [70, 2], weather: [70, 21], thermometer: [95, 2], camera: [121, 4],
         router: [146, 50], radio: [146, 28],
     };
+    // 02 (the main room): thermometer above the door, calendar and camera on the back wall left of the
+    // window, weather over the plant nightstand, the clock on a bedside table between bed and nightstand.
     const LAYOUTS = {
-        '03.png': { calendar: [59, 2], clock: [78, 2], weather: [78, 17], thermometer: [95, 2], camera: [127, 2] },
-        '07.png': { calendar: [67, 3], clock: [93, 3], weather: [93, 18], thermometer: [107, 3], camera: [126, 3] },
-        '08.png': { calendar: [55, 3], clock: [75, 3], weather: [75, 17], thermometer: [95, 3], camera: [125, 12] },
+        '02.png': { calendar: [66, 2], camera: [86, 1], thermometer: [51, 0], weather: [133, 31], clock: [108, 36], table: [108, 54] },
+        '03.png': { calendar: [59, 2], clock: [76, 2], weather: [76, 21], thermometer: [101, 2], camera: [127, 2] },
+        '07.png': { calendar: [67, 3], clock: [84, 3], weather: [84, 22], thermometer: [107, 3], camera: [126, 3] },
+        '08.png': { calendar: [55, 3], clock: [72, 3], weather: [72, 22], thermometer: [97, 3], camera: [125, 12] },
     };
     const fileOf = (src) => String(src || '').split('/').pop();
     const layoutFor = (src) => Object.assign({}, DEFAULT_LAYOUT, LAYOUTS[fileOf(src)] || {});
 
-    const api = { SIZES, DEFAULT_LAYOUT, LAYOUTS, layoutFor, wifiLeds, wifiOff, cellBars, cellGlyph, clockHands, calendarText, thermoFill, tempLabel, skyFor };
+    const api = { SIZES, DEFAULT_LAYOUT, LAYOUTS, layoutFor, wifiLeds, wifiOff, cellBars, cellGlyph, clockDigits, batteryText, calendarText, thermoFill, tempLabel, skyFor };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else window.WorldModel = api;
 })();

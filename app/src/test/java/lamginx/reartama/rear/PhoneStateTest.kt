@@ -25,13 +25,22 @@ class PhoneStateTest {
 
     @Test fun `toJson matches the wire form exactly`() {
         assertEquals(
-            """{"wifiLevel":2,"cellLevel":-1,"airplane":true,"weather":null,"tempC":null,"unit":"C"}""",
+            """{"wifiLevel":2,"cellLevel":-1,"airplane":true,"weather":null,"tempC":null,"unit":"C","batteryPct":-1,"charging":false}""",
             PhoneState(2, -1, true, null, null, "C").toJson(),
         )
         assertEquals(
-            """{"wifiLevel":0,"cellLevel":4,"airplane":false,"weather":"rain","tempC":12.5,"unit":"F"}""",
-            PhoneState(0, 4, false, "rain", 12.5f, "F").toJson(),
+            """{"wifiLevel":0,"cellLevel":4,"airplane":false,"weather":"rain","tempC":12.5,"unit":"F","batteryPct":87,"charging":true}""",
+            PhoneState(0, 4, false, "rain", 12.5f, "F", 87, true).toJson(),
         )
+    }
+
+    @Test fun `battery percent is scaled and out of range is unknown`() {
+        assertEquals(50, PhoneState.batteryPercent(50, 100))
+        assertEquals(87, PhoneState.batteryPercent(174, 200))
+        assertEquals(-1, PhoneState.batteryPercent(-1, 100))
+        assertEquals(-1, PhoneState.batteryPercent(5, 0))
+        assertEquals(100, PhoneState.compose(0, 0, false, null, now, "C", 100, true).batteryPct)
+        assertEquals(-1, PhoneState.compose(0, 0, false, null, now, "C", 140, false).batteryPct)
     }
 
     @Test fun `stale weather is dropped`() {

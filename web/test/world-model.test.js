@@ -34,10 +34,19 @@ test('cellGlyph: plane beats x beats bars', () => {
     assert.strictEqual(M.cellGlyph({ airplane: false, cellLevel: 0 }), 'bars');
 });
 
-test('clockHands', () => {
-    assert.deepStrictEqual(M.clockHands(new Date(2026, 11, 8, 3, 30)), { hourDeg: 105, minuteDeg: 180 });
-    assert.deepStrictEqual(M.clockHands(new Date(2026, 11, 8, 0, 0)), { hourDeg: 0, minuteDeg: 0 });
-    assert.deepStrictEqual(M.clockHands(new Date(2026, 11, 8, 15, 15)), { hourDeg: 97.5, minuteDeg: 90 });
+test('clockDigits: 24h by default, 12h without a leading zero', () => {
+    assert.deepStrictEqual(M.clockDigits(new Date(2026, 11, 8, 3, 5)), { hh: '03', mm: '05' });
+    assert.deepStrictEqual(M.clockDigits(new Date(2026, 11, 8, 15, 15)), { hh: '15', mm: '15' });
+    assert.deepStrictEqual(M.clockDigits(new Date(2026, 11, 8, 0, 0), true), { hh: '12', mm: '00' });
+    assert.deepStrictEqual(M.clockDigits(new Date(2026, 11, 8, 15, 15), true), { hh: '3', mm: '15' });
+});
+
+test('batteryText', () => {
+    assert.strictEqual(M.batteryText(87), '87%');
+    assert.strictEqual(M.batteryText(100), '100');
+    assert.strictEqual(M.batteryText(0), '0%');
+    assert.strictEqual(M.batteryText(-1), '--');
+    assert.strictEqual(M.batteryText(null), '--');
 });
 
 test('calendarText', () => {
@@ -82,6 +91,9 @@ const ART_W = 162;
 const PLAY_X = 51;
 const BOTTOM_BLOCKED_NATIVE = Math.ceil(93 / 6); // the rear's bottom 93 px at the usual 6x scale
 const KINDS = ['calendar', 'clock', 'weather', 'thermometer', 'camera', 'router', 'radio'];
+const ALL = KINDS.concat('table');
+// Furniture and fixtures of the main room (02.png) that wall objects must keep clear of: [x, y, w, h].
+const ROOM_02_FIXED = { door: [40, 15, 24, 60], window: [106, 5, 36, 25], picture: [147, 8, 12, 15], bed: [56, 30, 52, 37], nightstand: [131, 42, 15, 25] };
 
 const layouts = () => [['DEFAULT_LAYOUT', M.layoutFor('')]].concat(
     Object.keys(M.LAYOUTS).map((file) => [file, M.layoutFor('resources/img/background/house/' + file)]));
@@ -95,19 +107,32 @@ test('every layout places every object, with a known size', () => {
         }
     }
     for (const [file, entry] of Object.entries(M.LAYOUTS)) {
-        for (const kind of Object.keys(entry)) assert.ok(KINDS.includes(kind), `${file}: unknown object ${kind}`);
+        for (const kind of Object.keys(entry)) assert.ok(ALL.includes(kind), `${file}: unknown object ${kind}`);
     }
 });
 
 test('no two wall objects overlap in any layout (router and radio are in the room)', () => {
     for (const [name, layout] of layouts()) {
-        const rects = KINDS.map((k) => rectOf(layout, k));
+        const rects = ALL.filter((k) => layout[k]).map((k) => rectOf(layout, k));
         for (let i = 0; i < rects.length; i++) {
             for (let j = i + 1; j < rects.length; j++) {
                 const a = rects[i], b = rects[j];
                 const hit = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-                assert.ok(!hit, `${name}: ${a.kind} overlaps ${b.kind}`);
+                const onTable = (a.kind === 'clock' && b.kind === 'table') || (a.kind === 'table' && b.kind === 'clock');
+                assert.ok(!hit || onTable, `${name}: ${a.kind} overlaps ${b.kind}`);
             }
+        }
+    }
+});
+
+test('the main room (02) objects clear its door, window, picture, bed and nightstand', () => {
+    const layout = M.layoutFor('02.png');
+    for (const kind of ALL) {
+        const a = rectOf(layout, kind);
+        for (const [name, [x, y, w, h]] of Object.entries(ROOM_02_FIXED)) {
+            if (kind === 'table' && name === 'nightstand') continue;
+            const hit = a.x < x + w && x < a.x + a.w && a.y < y + h && y < a.y + a.h;
+            assert.ok(!hit, `02: ${kind} overlaps the ${name}`);
         }
     }
 });
@@ -122,7 +147,9 @@ test('all objects lie inside the play area (x >= 51, right edge <= 162, y inside
 });
 
 test('wide layout anchors', () => {
-    assert.deepStrictEqual(M.layoutFor('02.png').camera, [121, 4]);
+    assert.deepStrictEqual(M.layoutFor('02.png').camera, [86, 1]);
+    assert.deepStrictEqual(M.layoutFor('02.png').clock, [108, 36]);
+    assert.deepStrictEqual(M.layoutFor('02.png').table, [108, 54]);
     assert.deepStrictEqual(M.layoutFor('03.png').camera, [127, 2]);
     assert.deepStrictEqual(M.layoutFor('02.png').router, [146, 50]);
     assert.deepStrictEqual(M.layoutFor('02.png').radio, [146, 28]);

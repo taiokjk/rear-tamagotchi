@@ -53,7 +53,7 @@ test('tapArea for every layout: no overlap, inside the play area, >= 24 game px'
     const layouts = { default: WM.layoutFor('x/none.png') };
     for (const f of Object.keys(WM.LAYOUTS)) layouts[f] = WM.layoutFor('bg/' + f);
     for (const [name, L] of Object.entries(layouts)) {
-        const others = Object.keys(WM.SIZES).filter((k) => k !== 'camera').map((k) => boxOf(L, k));
+        const others = Object.keys(WM.SIZES).filter((k) => k !== 'camera' && L[k]).map((k) => boxOf(L, k));
         const a = T.tapArea(boxOf(L, 'camera'), others, GAME);
         assert.ok(a.x >= 51 && a.y >= 0 && a.x + a.width <= 162 && a.y + a.height <= 96, name + JSON.stringify(a));
         // 07.png cannot reach 24 wide: the thermometer ends at x=124 and the game at 162, so 23 is the maximum.

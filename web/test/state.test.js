@@ -4,7 +4,7 @@ globalThis.window = globalThis;
 const { normalize, DEFAULT } = require('../phone/state.js');
 
 test('a full state passes through', () => {
-    const s = { wifiLevel: 2, cellLevel: 4, airplane: true, weather: 'storm', tempC: -3.5, unit: 'F' };
+    const s = { wifiLevel: 2, cellLevel: 4, airplane: true, weather: 'storm', tempC: -3.5, unit: 'F', batteryPct: 87, charging: true };
     assert.deepStrictEqual(normalize(s), s);
 });
 
@@ -12,7 +12,7 @@ test('garbage falls back to unknown', () => {
     assert.deepStrictEqual(normalize(null), DEFAULT);
     assert.deepStrictEqual(normalize('x'), DEFAULT);
     assert.deepStrictEqual(
-        normalize({ wifiLevel: 9, cellLevel: 1.5, airplane: 'yes', weather: 'hail', tempC: NaN, unit: 'K' }),
+        normalize({ wifiLevel: 9, cellLevel: 1.5, airplane: 'yes', weather: 'hail', tempC: NaN, unit: 'K', batteryPct: 101, charging: 1 }),
         DEFAULT,
     );
 });

@@ -5,7 +5,7 @@ window.PhoneWorld = window.PhoneWorld || {};
 
 (() => {
     const WEATHER = ['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm'];
-    const DEFAULT = { wifiLevel: -1, cellLevel: -1, airplane: false, weather: null, tempC: null, unit: 'C' };
+    const DEFAULT = { wifiLevel: -1, cellLevel: -1, airplane: false, weather: null, tempC: null, unit: 'C', batteryPct: -1, charging: false };
 
     const int = (v, lo, hi, fallback) => (Number.isInteger(v) && v >= lo && v <= hi ? v : fallback);
 
@@ -18,6 +18,8 @@ window.PhoneWorld = window.PhoneWorld || {};
             weather: WEATHER.includes(s.weather) ? s.weather : null,
             tempC: typeof s.tempC === 'number' && Number.isFinite(s.tempC) ? s.tempC : null,
             unit: s.unit === 'F' ? 'F' : 'C',
+            batteryPct: int(s.batteryPct, 0, 100, -1),
+            charging: s.charging === true,
         };
     }
 

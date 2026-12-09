@@ -67,37 +67,56 @@ s.px(3, 3, RED)
 shelf(s, 10)
 s.save('camera.png')
 
-# clock face, 13x13
-s = Sheet(13, 13)
-c = (6, 6)
-for y in range(13):
-    for x in range(13):
-        d = (x - 6) ** 2 + (y - 6) ** 2
-        if d <= 36:
-            s.px(x, y, W if d <= 25 else K)
-for (x, y) in ((6, 1), (6, 11), (1, 6), (11, 6)):
-    s.px(x, y, K)
+# digital desk/wall clock, 22x18: body and an empty LCD; time and battery are drawn at runtime
+NAVY = (0, 65, 112, 255)
+BODY = (120, 126, 140, 255)
+LCD = (190, 214, 170, 255)
+s = Sheet(22, 18)
+s.rect(0, 0, 22, 18, NAVY)
+for (x, y) in ((0, 0), (21, 0), (0, 17), (21, 17)):
+    s.px(x, y, T)
+s.rect(1, 1, 20, 16, BODY)
+s.rect(2, 2, 18, 14, LCD)
+s.rect(1, 1, 20, 1, (154, 160, 170, 255))
 s.save('clock.png')
 
-# calendar page, 17x27: red month band; day and weekday are drawn at runtime
-s = Sheet(17, 27)
-s.box(0, 0, 17, 27, K, W)
-s.rect(1, 1, 15, 7, RED)
+# bedside table, 22x13: slab top, one drawer, two legs (blue-room palette of Tamaweb's nightstand)
+TOP = (55, 131, 209, 255)
+BLU = (0, 104, 199, 255)
+DRK = (0, 83, 153, 255)
+s = Sheet(22, 13)
+s.rect(0, 0, 22, 4, NAVY)
+s.rect(1, 1, 20, 2, TOP)
+s.rect(1, 2, 20, 1, BLU)
+s.rect(0, 3, 22, 7, NAVY)
+s.rect(1, 4, 20, 5, BLU)
+s.rect(1, 8, 20, 1, DRK)
+s.rect(9, 5, 4, 2, DRK)
+s.rect(10, 5, 2, 1, (0, 43, 74, 255))
+for lx in (2, 17):
+    s.rect(lx, 10, 3, 3, NAVY)
+    s.rect(lx + 1, 10, 1, 2, BLU)
+s.save('table.png')
+
+# calendar page, 16x26: red month band; day and weekday are drawn at runtime
+s = Sheet(16, 26)
+s.box(0, 0, 16, 26, K, W)
+s.rect(1, 1, 14, 7, RED)
 s.px(4, 0, GREY)
-s.px(12, 0, GREY)
+s.px(11, 0, GREY)
 s.save('calendar.png')
 
-# thermometer, 17x24: tube and bulb; mercury and the label plate are drawn at runtime
-s = Sheet(17, 24)
-s.box(6, 0, 5, 13, K, W)
-s.box(4, 11, 9, 6, K, W)
-s.rect(7, 1, 3, 11, LGREY)
+# thermometer, 11x15: slim tube and bulb; mercury and the temperature label are drawn at runtime
+s = Sheet(11, 15)
+s.box(4, 0, 3, 6, K, W)
+s.box(3, 4, 5, 5, K, W)
+s.px(5, 4, W)
 s.save('thermometer.png')
 
-# picture frame for the weather, 13x13
-s = Sheet(13, 13)
-s.box(0, 0, 13, 13, K, WOOD)
-s.box(1, 1, 11, 11, DWOOD, (150, 200, 235, 255))
+# picture frame for the weather, 11x11 (the 11x11 weather art is shown cropped to 9x9)
+s = Sheet(11, 11)
+s.box(0, 0, 11, 11, K, WOOD)
+s.box(1, 1, 9, 9, DWOOD, (150, 200, 235, 255))
 s.save('frame.png')
 
 # router, 16x12
@@ -199,9 +218,9 @@ GLYPHS = {
     'M': '101111111101101', 'N': '110101101101101', 'O': '010101101101010', 'P': '110101110100100',
     'Q': '010101101110011', 'R': '110101110101101', 'S': '011100010001110', 'T': '111010010010010',
     'U': '101101101101111', 'V': '101101101101010', 'W': '101101111111101', 'X': '101101010101101',
-    'Y': '101101010010010', 'Z': '111001010100111',
+    'Y': '101101010010010', 'Z': '111001010100111', '%': '101001010100101',
 }
-ORDER = '0123456789°-ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+ORDER = '0123456789°-ABCDEFGHIJKLMNOPQRSTUVWXYZ%'
 assert set(ORDER) == set(GLYPHS) and len(ORDER) == len(GLYPHS)
 s = Sheet(3 * len(ORDER), 5)
 for i, ch in enumerate(ORDER):

@@ -18,7 +18,7 @@ import lamginx.reartama.data.WeatherReading
  *
  * [wifiLevel] 0–3, or −1 when off or disconnected. [cellLevel] 0–4, or −1 for no service.
  * [weather] is a [weatherWord], or null when unknown or stale. [tempC] is always Celsius; [unit]
- * is only how the scene writes it.
+ * is only how the scene writes it. [batteryPct] is 0–100, or −1 when unknown.
  */
 data class PhoneState(
     val wifiLevel: Int,
@@ -27,6 +27,8 @@ data class PhoneState(
     val weather: String?,
     val tempC: Float?,
     val unit: String,
+    val batteryPct: Int = -1,
+    val charging: Boolean = false,
 ) {
     fun toJson(): String = buildJsonObject {
         put("wifiLevel", wifiLevel)
@@ -35,10 +37,12 @@ data class PhoneState(
         put("weather", weather)
         put("tempC", tempC)
         put("unit", unit)
+        put("batteryPct", batteryPct)
+        put("charging", charging)
     }.toString()
 
     companion object {
-        val EMPTY = PhoneState(-1, -1, false, null, null, "C")
+        val EMPTY = PhoneState(-1, -1, false, null, null, "C", -1, false)
 
         fun weatherWord(c: Condition): String = when (c) {
             Condition.CLEAR_DAY, Condition.CLEAR_NIGHT -> "clear"
@@ -57,6 +61,8 @@ data class PhoneState(
             reading: WeatherReading?,
             nowMs: Long,
             unit: String,
+            batteryPct: Int = -1,
+            charging: Boolean = false,
         ): PhoneState {
             val fresh = reading?.takeIf { it.isFresh(nowMs) }
             return PhoneState(
@@ -66,8 +72,14 @@ data class PhoneState(
                 weather = fresh?.let { weatherWord(it.condition) },
                 tempC = fresh?.temperatureC,
                 unit = if (unit == "F") "F" else "C",
+                batteryPct = if (batteryPct in 0..100) batteryPct else -1,
+                charging = charging,
             )
         }
+
+        /** [BatteryManager.EXTRA_LEVEL] over [BatteryManager.EXTRA_SCALE] as a percentage; -1 when either is unusable. */
+        fun batteryPercent(level: Int, scale: Int): Int =
+            if (level < 0 || scale <= 0) -1 else (level * 100 / scale).coerceIn(0, 100)
 
         /** Wi-Fi RSSI (dBm) to 0–3: the platform's own linear scale over −100..−55 dBm, in four steps. */
         fun wifiLevel(rssiDbm: Int): Int {
