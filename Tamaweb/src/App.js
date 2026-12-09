@@ -244,7 +244,15 @@ const App = {
         this.loadMods(loadedData.mods);
 
         // furniture
-        if (loadedData.furniture) this.ownedFurniture = loadedData.furniture;
+        if (loadedData.furniture) {
+            const migrated = FurnitureMigrate.migrateFurniture({
+                furniture: loadedData.furniture,
+                furnitureWide: loadedData.furnitureWide === true,
+            });
+            this.ownedFurniture = Array.isArray(migrated.furniture)
+                ? migrated.furniture
+                : [];
+        }
 
         // plants
         if (loadedData.plants)
@@ -2293,14 +2301,26 @@ const App = {
             };
         });
 
+        const clampFurnitureX = () => {
+            const w = gameObject.width || gameObject.image?.width || 0;
+            const x = Number(gameObject.x);
+            gameObject.x = PlayArea.clampX(Number.isFinite(x) ? x : PlayArea.X, w);
+        };
+        if (typeof gameObject.x !== "number") {
+            gameObject.x = PlayArea.resolveX(gameObject.x);
+        }
+        clampFurnitureX();
+
         const moveObject = (button) => {
             const unit = 2.4;
             switch (button) {
                 case leftButton:
                     gameObject.x -= unit;
+                    clampFurnitureX();
                     break;
                 case rightButton:
                     gameObject.x += unit;
+                    clampFurnitureX();
                     break;
                 case upButton:
                     gameObject.y -= unit;
@@ -4343,6 +4363,7 @@ const App = {
             "ingame_events_history",
             "missions",
             "furniture",
+            "furnitureWide",
             "plants",
             "animals",
             "play_time",
@@ -4387,6 +4408,7 @@ const App = {
             refreshTime: Missions.refreshTime,
         });
         setItem("furniture", App.ownedFurniture);
+        setItem("furnitureWide", true);
         setItem("plants", App.plants);
         setItem("animals", {
             ...App.animals,
@@ -4468,6 +4490,7 @@ const App = {
 
         const missions = await getItem("missions", {});
         const furniture = await getItem("furniture", false);
+        const furnitureWide = (await getItem("furnitureWide", false)) === true;
         const plants = await getItem("plants", App.plants);
         const animals = await getItem("animals", App.animals);
 
@@ -4483,6 +4506,7 @@ const App = {
             records,
             missions,
             furniture,
+            furnitureWide,
             plants,
             animals,
             hasLoadError,
