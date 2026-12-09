@@ -11,6 +11,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebStorage
 import java.io.File
 import lamginx.reartama.BuildConfig
+import lamginx.reartama.service.TextEntry
 
 /**
  * The JS interface `AndroidPhone`: what the pet's world asks of the phone. The page is our own,
@@ -45,6 +46,25 @@ class PhoneBridge(private val context: Context, private val geometry: RearGeomet
         if (key.isNullOrEmpty() || key.length > MAX_KEY) return
         context.sendBroadcast(
             Intent(action).setPackage(context.packageName).putExtra(RearActivity.EXTRA_NOTIFICATION_KEY, key),
+        )
+    }
+
+    /** The page's field wants text from the front screen. Parsed and re-encoded, so only a clean request travels on. */
+    @JavascriptInterface
+    fun requestText(json: String?) {
+        val request = TextEntry.Request.parse(json) ?: return
+        context.sendBroadcast(
+            Intent(RearActivity.ACTION_TEXT_REQUEST).setPackage(context.packageName)
+                .putExtra(RearActivity.EXTRA_JSON, request.toJson()),
+        )
+    }
+
+    @JavascriptInterface
+    fun cancelText(id: String?) {
+        if (id.isNullOrEmpty() || id.length > TextEntry.MAX_ID) return
+        context.sendBroadcast(
+            Intent(RearActivity.ACTION_TEXT_CANCEL).setPackage(context.packageName)
+                .putExtra(RearActivity.EXTRA_TEXT_ID, id),
         )
     }
 

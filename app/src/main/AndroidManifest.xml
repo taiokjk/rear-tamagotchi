@@ -57,6 +57,21 @@
             <meta-data android:name="miui.rear.policy" android:value="1" />
         </activity>
 
+        <!--
+          The front-screen box for text the game asks for (the rear has no keyboard). Exported for
+          the same reason as RearActivity; it shows only what the app's own service sends it.
+        -->
+        <activity
+            android:name=".ui.TextEntryActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="${applicationId}.textentry"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
+            android:theme="@style/TextEntryTheme" />
+
         <service
             android:name=".service.PetService"
             android:exported="false"

@@ -227,6 +227,12 @@ class ShizukuBridge(private val context: Context) {
         return try { svc.openCamera(display) } catch (e: Exception) { lost("openCamera", e); false }
     }
 
+    /** Starts the front-screen text box. False when unbound or refused. */
+    fun openTextEntry(): Boolean {
+        val svc = service ?: return false
+        return try { svc.openTextEntry() } catch (e: Exception) { lost("openTextEntry", e); false }
+    }
+
     /**
      * Hides ([installed] false) or restores HyperOS's own rear-screen app. Null when the service
      * could not be reached. Blocks while it binds.

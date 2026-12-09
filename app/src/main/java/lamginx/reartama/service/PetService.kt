@@ -33,6 +33,7 @@ import lamginx.reartama.data.WeatherReading
 import lamginx.reartama.rear.RearActivity
 import lamginx.reartama.rear.ShizukuBridge
 import lamginx.reartama.ui.MainActivity
+import lamginx.reartama.ui.TextEntryActivity
 import okhttp3.OkHttpClient
 
 /**
@@ -52,6 +53,9 @@ class PetService : Service() {
     private var weather: WeatherPoll? = null
 
     private var watchdogState: Watchdog.State? = null
+
+    /** The one front-box request in flight; a newer one replaces it. */
+    @Volatile private var pendingText: TextEntry.Request? = null
 
     /** The window said it let its display go on purpose (double-tap dim). */
     @Volatile private var dozing = false
@@ -92,6 +96,21 @@ class PetService : Service() {
                     // window's position as the camera is about to cover it would fight it.
                     scope.launch { safely("open camera") { if (!bridge.openCamera()) Log.w(TAG, "camera did not open on the rear (bridge unbound or refused)") } }
                 }
+                RearActivity.ACTION_TEXT_REQUEST -> {
+                    val request = TextEntry.Request.parse(intent.getStringExtra(RearActivity.EXTRA_JSON)) ?: return
+                    // One pending request: a newer one replaces an older one, and the box shows it.
+                    pendingText = request
+                    scope.launch { safely("open text entry") { openTextEntry(request) } }
+                }
+                RearActivity.ACTION_TEXT_CANCEL -> {
+                    val id = intent.getStringExtra(RearActivity.EXTRA_TEXT_ID) ?: return
+                    // The same broadcast reaches an open TextEntryActivity, which closes itself.
+                    if (pendingText?.id == id) pendingText = null
+                }
+                RearActivity.ACTION_TEXT_PENDING_ASK -> sendPendingText()
+                RearActivity.ACTION_TEXT_RESULT -> {
+                    if (pendingText?.id == intent.getStringExtra(RearActivity.EXTRA_TEXT_ID)) pendingText = null
+                }
                 RearActivity.ACTION_STRANDED -> {
                     scope.launch { safely("stranded") { if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back") } }
                 }
@@ -126,6 +145,10 @@ class PetService : Service() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(RearActivity.ACTION_OPEN_CAMERA)
+            addAction(RearActivity.ACTION_TEXT_REQUEST)
+            addAction(RearActivity.ACTION_TEXT_CANCEL)
+            addAction(RearActivity.ACTION_TEXT_RESULT)
+            addAction(RearActivity.ACTION_TEXT_PENDING_ASK)
             addAction(RearActivity.ACTION_STRANDED)
             addAction(RearActivity.ACTION_DOZING)
             addAction(RearActivity.ACTION_WEATHER_REQUEST)
@@ -207,6 +230,31 @@ class PetService : Service() {
                 .setPackage(packageName)
                 .putExtra(RearActivity.EXTRA_WEATHER_JSON, reading.toJson())
                 .putExtra(RearActivity.EXTRA_UNIT, ConfigStore.load(this).temperatureUnit.name),
+        )
+    }
+
+    /**
+     * Opens the front-screen box. Through Shizuku when bound (shell uid may start it from the
+     * background); otherwise a plain start from this foreground service, which Android may block
+     * as a background activity launch, so a refusal is logged.
+     */
+    private fun openTextEntry(request: TextEntry.Request) {
+        if (bridge.openTextEntry()) return
+        Log.w(TAG, "shell service could not open the text box, trying a plain start")
+        try {
+            startActivity(
+                Intent(this, TextEntryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "plain start of the text box failed for ${request.id}: ${e.message}")
+        }
+    }
+
+    private fun sendPendingText() {
+        val request = pendingText ?: return
+        sendBroadcast(
+            Intent(RearActivity.ACTION_TEXT_PENDING).setPackage(packageName)
+                .putExtra(RearActivity.EXTRA_JSON, request.toJson()),
         )
     }
 

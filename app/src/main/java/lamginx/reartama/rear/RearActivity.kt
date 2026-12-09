@@ -23,6 +23,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import kotlinx.serialization.json.JsonPrimitive
 import lamginx.reartama.Panel
+import lamginx.reartama.service.TextEntry
 
 /**
  * The pet's window on the rear display: the Tamaweb game in a [PetWebView], holding the display
@@ -74,6 +75,12 @@ class RearActivity : Activity() {
                 ACTION_NOTIFICATIONS_ACTIVE -> intent.getStringExtra(EXTRA_JSON)?.let { web?.push("onNoticesActive($it)") }
                 ACTION_NOTIFICATION_REMOVED -> intent.getStringExtra(EXTRA_NOTIFICATION_KEY)?.let {
                     web?.push("onNoticeRemoved(${JsonPrimitive(it)})")
+                }
+                // Built by kotlinx from the id and the cleaned text, so no raw text reaches the script.
+                ACTION_TEXT_RESULT -> intent.getStringExtra(EXTRA_TEXT_ID)?.let { id ->
+                    val ok = intent.getBooleanExtra(EXTRA_TEXT_OK, false)
+                    val text = TextEntry.clean(intent.getStringExtra(EXTRA_TEXT).orEmpty(), TextEntry.MAX_VALUE)
+                    web?.push("onTextResult(${TextEntry.resultJson(id, ok, text)})")
                 }
             }
         }
@@ -143,6 +150,7 @@ class RearActivity : Activity() {
             IntentFilter().apply {
                 addAction(ACTION_FINISH); addAction(ACTION_WEATHER)
                 addAction(ACTION_NOTIFICATION); addAction(ACTION_NOTIFICATION_REMOVED); addAction(ACTION_NOTIFICATIONS_ACTIVE)
+                addAction(ACTION_TEXT_RESULT)
             },
             Context.RECEIVER_NOT_EXPORTED,
         )
@@ -395,6 +403,24 @@ class RearActivity : Activity() {
 
         /** Window to app: the scene's camera was tapped; PetService opens the camera on the rear. */
         const val ACTION_OPEN_CAMERA = "lamginx.reartama.OPEN_CAMERA"
+
+        /** Window to app: a game field wants text typed on the front ([EXTRA_JSON], a TextEntry.Request). */
+        const val ACTION_TEXT_REQUEST = "lamginx.reartama.TEXT_REQUEST"
+
+        /** Window to app (and on to the front box): the field is gone, [EXTRA_TEXT_ID]. */
+        const val ACTION_TEXT_CANCEL = "lamginx.reartama.TEXT_CANCEL"
+
+        /** Front box to window: [EXTRA_TEXT_ID], [EXTRA_TEXT_OK], [EXTRA_TEXT]. Package-scoped. */
+        const val ACTION_TEXT_RESULT = "lamginx.reartama.TEXT_RESULT"
+
+        /** Front box to app: send the pending request again. */
+        const val ACTION_TEXT_PENDING_ASK = "lamginx.reartama.TEXT_PENDING_ASK"
+
+        /** App to front box: the pending request ([EXTRA_JSON]). */
+        const val ACTION_TEXT_PENDING = "lamginx.reartama.TEXT_PENDING"
+        const val EXTRA_TEXT_ID = "text_id"
+        const val EXTRA_TEXT_OK = "text_ok"
+        const val EXTRA_TEXT = "text"
 
         /** Window to app: the page is up, send the latest weather again. Package-scoped. */
         const val ACTION_WEATHER_REQUEST = "lamginx.reartama.WEATHER_REQUEST"

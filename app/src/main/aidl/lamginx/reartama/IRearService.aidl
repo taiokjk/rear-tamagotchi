@@ -60,6 +60,13 @@ interface IRearService {
     int rearBrightness() = 12;
     void setRearBrightness(int value) = 13;
 
+    /**
+     * Start the app's own TextEntryActivity on the main (front) display. A NAMED action: the
+     * component is fixed from this service's own package, and no request data travels in the
+     * command (the activity reads it from the app's process).
+     */
+    boolean openTextEntry() = 16;
+
     // The app process's ear for what the rear decides. Re-sent by the bridge on every
     // (re)connect; oneway.
     oneway void setEvents(IRearEvents events) = 15;

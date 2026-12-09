@@ -278,6 +278,14 @@ class RearUserService : IRearService.Stub {
         return ok
     }
 
+    /** The front-screen text box, started on display 0 from shell uid so the background-start rules do not stop it. */
+    override fun openTextEntry(): Boolean {
+        val out = exec("am start --display 0 -n $PKG/$TEXT_ENTRY_ACTIVITY")
+        val ok = !out.contains("Error", ignoreCase = true) && !out.contains("Exception", ignoreCase = true)
+        if (!ok) Log.w(TAG, "text entry launch refused: ${out.take(200)}")
+        return ok
+    }
+
     /**
      * The camera we started, and whether we have yet seen it in front of the window.
      *
@@ -905,5 +913,8 @@ class RearUserService : IRearService.Stub {
 
         /** In full: `.rear.RearActivity` resolves against PKG, which is not the namespace on a debug build. */
         const val ACTIVITY = "lamginx.reartama.rear.RearActivity"
+
+        /** The front-screen text box, in full for the same reason as [ACTIVITY]. */
+        const val TEXT_ENTRY_ACTIVITY = "lamginx.reartama.ui.TextEntryActivity"
     }
 }
