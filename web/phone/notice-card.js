@@ -1,41 +1,16 @@
 // Pure helpers for the opened-envelope card that announces a notification: what text it shows and
-// where it sits over the game canvas. No DOM here; notice-world.js draws it.
+// where it sits over the game canvas. No DOM here; notice-world.js draws it, and CSS clamps the lines.
 (() => {
-    const MAX_LINES = 3;
-    const PER_LINE = 26;
+    const MAX_CHARS = 200;
 
-    // Greedy word wrap to `perLine` characters; a word longer than a line is cut.
-    function wrap(text, perLine) {
-        const out = [];
-        for (const para of String(text).split(/\r?\n/)) {
-            let cur = '';
-            for (let word of para.split(/\s+/).filter(Boolean)) {
-                while (word.length > perLine) {
-                    if (cur) { out.push(cur); cur = ''; }
-                    out.push(word.slice(0, perLine));
-                    word = word.slice(perLine);
-                }
-                if (!cur) cur = word;
-                else if (cur.length + 1 + word.length <= perLine) cur += ' ' + word;
-                else { out.push(cur); cur = word; }
-            }
-            if (cur) out.push(cur);
-        }
-        return out;
-    }
-
-    /** At most maxLines lines of body; the last is ellipsised when there was more. */
+    /** The body as one string, capped so a huge message never reaches the DOM. */
     function excerpt(notice, opts = {}) {
-        const maxLines = opts.maxLines ?? MAX_LINES;
-        const perLine = opts.perLine ?? PER_LINE;
+        const maxChars = opts.maxChars ?? MAX_CHARS;
         const lines = Array.isArray(notice.lines) ? notice.lines.filter((l) => typeof l === 'string' && l.trim()) : [];
-        const src = lines.length ? lines.join('\n') : (typeof notice.text === 'string' ? notice.text : '');
-        const all = wrap(src, perLine);
-        if (all.length <= maxLines) return all;
-        const kept = all.slice(0, maxLines);
-        const last = kept[maxLines - 1];
-        kept[maxLines - 1] = (last.length >= perLine ? last.slice(0, perLine - 1) : last).replace(/[\s.,;:!?-]+$/, '') + '\u2026';
-        return kept;
+        const src = lines.length ? lines.join(' ') : (typeof notice.text === 'string' ? notice.text : '');
+        const flat = src.replace(/\s+/g, ' ').trim();
+        if (flat.length <= maxChars) return flat;
+        return flat.slice(0, maxChars - 1).replace(/[\s.,;:!?-]+$/, '') + '\u2026';
     }
 
     /** What the card prints. A redacted notice (locked phone) has no title and no body. */
@@ -64,7 +39,7 @@
         };
     }
 
-    const api = { excerpt, cardModel, placeCard, wrap };
+    const api = { excerpt, cardModel, placeCard };
     if (typeof window !== 'undefined') window.NoticeCard = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

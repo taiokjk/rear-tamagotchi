@@ -1,39 +1,37 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { excerpt, cardModel, placeCard, wrap } = require('../phone/notice-card.js');
+const { excerpt, cardModel, placeCard } = require('../phone/notice-card.js');
 
 test('a notice with no title, text or lines renders no body', () => {
     const m = cardModel({ app: 'Mail', pkg: 'com.m', title: '', text: '', lines: [] });
-    assert.deepStrictEqual(m, { app: 'Mail', title: '', body: [] });
-    assert.deepStrictEqual(cardModel({ pkg: 'com.m', lines: ['', '  '] }).body, []);
+    assert.deepStrictEqual(m, { app: 'Mail', title: '', body: '' });
+    assert.strictEqual(cardModel({ pkg: 'com.m', lines: ['', '  '] }).body, '');
 });
 
 test('app falls back to the package name', () => {
     assert.strictEqual(cardModel({ pkg: 'com.m' }).app, 'com.m');
 });
 
-test('wrap breaks on words and cuts oversize words', () => {
-    assert.deepStrictEqual(wrap('aaa bbb ccc', 7), ['aaa bbb', 'ccc']);
-    assert.deepStrictEqual(wrap('abcdefghij', 4), ['abcd', 'efgh', 'ij']);
+test('excerpt joins lines with spaces and collapses whitespace; text is used when there are no lines', () => {
+    assert.strictEqual(excerpt({ lines: ['one  two', ' three\nfour '] }), 'one two three four');
+    assert.strictEqual(excerpt({ text: '  hello   there ', lines: [] }), 'hello there');
 });
 
-test('excerpt keeps three lines and ellipsises the last when more follow', () => {
-    const n = { lines: ['one one one', 'two two two', 'three three', 'four four'] };
-    const e = excerpt(n, { perLine: 12 });
-    assert.strictEqual(e.length, 3);
-    assert.strictEqual(e[0], 'one one one');
-    assert.ok(e[2].endsWith('\u2026'));
-    assert.ok(!e.join('').includes('four'));
+test('excerpt caps the length with an ellipsis and never exceeds the budget', () => {
+    const e = excerpt({ text: 'x'.repeat(500) }, { maxChars: 20 });
+    assert.ok(e.length <= 20);
+    assert.ok(e.endsWith('\u2026'));
 });
 
-test('excerpt of a short message is unchanged, and text is used when there are no lines', () => {
-    assert.deepStrictEqual(excerpt({ text: 'hello there', lines: [] }), ['hello there']);
+test('excerpt caps huge texts at the default budget of 200 characters', () => {
+    const e = excerpt({ text: 'word '.repeat(1000) });
+    assert.ok(e.length <= 200);
+    assert.ok(e.endsWith('\u2026'));
 });
 
-test('excerpt never exceeds the char budget', () => {
-    const e = excerpt({ text: 'x'.repeat(500) }, { perLine: 20 });
-    assert.strictEqual(e.length, 3);
-    for (const l of e) assert.ok(l.length <= 20);
+test('excerpt of a message within the budget is returned whole', () => {
+    const text = 'a'.repeat(200);
+    assert.strictEqual(excerpt({ text }), text);
 });
 
 test('placement: centred on the envelope but clear of the camera area', () => {

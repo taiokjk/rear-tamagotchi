@@ -92,6 +92,19 @@
     // ---- the opened envelope: a DOM card over the canvas, because 96 px of canvas cannot hold text ----
     let card = null; // {el, paper, key, token, closing}
     let cardToken = 0;
+    const CARD_DOWN = ['mousedown', 'touchstart', 'pointerdown'];
+    // Down events and click always stop here; up and move only while the press began on the card.
+    const CARD_UP = ['mouseup', 'touchend', 'touchcancel', 'pointerup', 'pointercancel'];
+    const CARD_MOVE = ['mousemove', 'touchmove', 'pointermove'];
+    let pressOnCard = false;
+    const cardDown = (ev) => { pressOnCard = true; ev.stopPropagation(); };
+    const cardMove = (ev) => { if (pressOnCard) ev.stopPropagation(); };
+    // A pointer press fires pointerup then mouseup in one task, so the flag is cleared a task later
+    // to let both families of the same release be swallowed.
+    const endPress = () => setTimeout(() => { pressOnCard = false; }, 0);
+    const cardUp = (ev) => { if (pressOnCard) ev.stopPropagation(); endPress(); };
+    // A release or cancel that reaches the window, wherever it ends, clears the flag.
+    for (const t of CARD_UP) window.addEventListener(t, endPress);
 
     function placeCardEl() {
         if (!card) return;
@@ -125,17 +138,15 @@
         head.append(ic, el('div', 'notice-card-app', m.app));
         paper.appendChild(head);
         if (m.title) paper.appendChild(el('div', 'notice-card-title', m.title));
-        if (m.body.length) {
-            const body = el('div', 'notice-card-body');
-            for (const l of m.body) body.appendChild(el('div', 'notice-card-line', l));
-            paper.appendChild(body);
-        }
+        if (m.body) paper.appendChild(el('div', 'notice-card-body', m.body));
         bob.append(paper, el('div', 'notice-card-pocket'));
         root.appendChild(bob);
-        // The game must not also act on a tap that lands on the card.
-        for (const t of ['mousedown', 'mouseup', 'touchstart', 'touchend', 'touchmove', 'mousemove', 'pointerdown', 'pointerup']) {
-            root.addEventListener(t, (ev) => ev.stopPropagation());
-        }
+        // The game must not also act on a tap that lands on the card. Down events and click are always
+        // ours; up and move only belong to us when the press began on the card (a drag from elsewhere
+        // onto the card is the game's).
+        for (const t of CARD_DOWN) root.addEventListener(t, cardDown);
+        for (const t of CARD_UP) root.addEventListener(t, cardUp);
+        for (const t of CARD_MOVE) root.addEventListener(t, cardMove);
         // click fires only when press and release were both on the card, so a drag across it is no tap.
         root.addEventListener('click', (ev) => {
             ev.stopPropagation();
@@ -157,9 +168,11 @@
         c.paper.style.transform = 'translateY(' + (c.paper.offsetHeight + 8) + 'px)';
         const token = c.token;
         setTimeout(() => {
-            if (!card || card.token !== token) return;
-            if (envelopeObj && !envelopeObj.isRemoved) { envelopeObj.y = ENVELOPE.y; envelopeObj.hidden = false; }
-            removeCard();
+            // The tick may have removed this card already (the page stopped being allowed to show it);
+            // the walk still has to start, or the machine waits on it forever.
+            if (card && card.token === token) removeCard();
+            if (!canShow()) removeEnvelope();
+            else if (envelopeObj && !envelopeObj.isRemoved) { envelopeObj.y = ENVELOPE.y; envelopeObj.hidden = false; }
             done();
         }, CLOSE_MS);
     }
@@ -549,6 +562,7 @@
             checkWalk();
             const fx = machine.tick(Date.now(), petBusy());
             perform(fx);
+            if (card && !canShow()) removeCard();
             ensureEnvelope();
             placeCardEl();
             if (letterEl) {
