@@ -445,7 +445,107 @@ def paint_06(furn):
             r.put(bx, sy + 5, f_out)
     return r.save()
 
-ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05, "06": paint_06}
+
+# ------------------------------------------------------------------------------------------------ 07
+def paint_07(furn):
+    r = Room("07", furn)
+    o = r.o
+    import random
+    rnd = random.Random(7)
+    vp = (133, -65)
+    dark, edge, wall = o(0, 1), o(0, 8), o(0, 20)
+    fr_dark, fr_mid, fr_lt = o(11, 20), o(12, 20), o(13, 20)
+    base_a, base_b = o(6, 62), o(8, 63)
+    floor_m, floor_p, floor_q = o(14, 66), o(14, 74), o(12, 72)
+    leaves = [o(14, 28), o(15, 28), o(16, 25), o(22, 40)]
+    leaves = [(23, 110, 19, 255), (45, 152, 72, 255), (3, 80, 30, 255), (79, 46, 3, 255)]
+    PAN = CLEAR
+
+    for x in range(OLD_X):
+        xo = x - OLD_X
+        slope = 0.55 if xo > -20 else 0.3
+        top = round(8 - 0.55 * xo) if xo > -20 else round(8 + 0.55 * 20 + 0.3 * (-xo - 20))
+        diag = 68 - xo
+        for y in range(H):
+            if y < top:
+                c = dark
+            elif y == top:
+                c = edge
+            elif y < diag:
+                c = wall
+            elif y == diag:
+                c = o(6, 62)
+            elif y < diag + 5:
+                c = o(8, 63)
+            elif y == diag + 5:
+                c = o(10, 64)
+            elif y <= 73:
+                c = floor_m
+            else:
+                c = floor_p
+            r.put(x, y, c)
+    # side-wall window: frame + transparent panes, a bush leaning in from outside
+    xl, xr = -44, -18
+    persp_window(r, vp, xl, xr, 22, 54, (fr_mid, fr_lt), fr_dark, PAN)
+    for xo in range(xl, xr + 1):
+        t = round(plane(vp, xr, 22, xo))
+        b = round(plane(vp, xr, 54, xo))
+        for y in range(t + 3, b - 2):
+            if r.get(xo + OLD_X, y) == CLEAR:
+                depth = (y - (b - 22)) + rnd.randint(-3, 3) + (xo - xr) // 6
+                if depth > 0 and rnd.random() < 0.8:
+                    r.put(xo + OLD_X, y, leaves[rnd.choice((0, 0, 1, 2, 2, 3 if rnd.random() < 0.2 else 2))])
+        r.put(xo + OLD_X, b + 1, o(10, 64))
+
+    # ---- right strip
+    tile = lambda xo, a, n: a + (xo - a) % n
+    if furn:
+        for xo in range(96, 111):
+            for y in range(0, 61):
+                r.put(xo + OLD_X, y, o(tile(xo, 70, 26), y))
+        sill_y = 61
+    else:
+        # foliage above the bookcase, then a second bookcase compartment (frame cols copied from the left frame)
+        for xo in range(96, 111):
+            for y in range(0, 14):
+                r.put(xo + OLD_X, y, o(tile(xo, 68, 28), y))
+        for xo in range(96, 111):
+            for y in range(14, 67):
+                if xo <= 99:
+                    c = o(79 + (xo - 96), y)
+                else:
+                    c = o(88, y)
+                r.put(xo + OLD_X, y, c)
+        books = [o(86, 35), o(87, 36), o(88, 34), o(92, 33), o(85, 38), o(85, 40), o(92, 37), o(91, 34)]
+        shelf = o(88, 42)
+        x0 = 101
+        for (w, hgt, c) in ((2, 8, books[0]), (3, 9, books[2]), (2, 7, books[4]), (2, 8, books[5]), (3, 9, books[3]), (1, 6, books[6])):
+            for xo in range(x0, min(x0 + w, 111)):
+                for k in range(hgt):
+                    r.put(xo + OLD_X, 41 - k, c)
+            x0 += w
+        sill_y = 67
+    # floor continues; the oval rug (inner ellipse + dark ring) runs on to its right end
+    ring, inner_c = o(14, 70), o(14, 76)
+    floor_c = o(95, 67)
+    for y in range(61 if furn else 67, H):
+        for xo in range(96, 111):
+            x = xo + OLD_X
+            if y < 67:
+                c = o(95, y)
+            else:
+                e_in = ((xo - 100) / 75.0) ** 2 + ((y - 81.5) / 10.2) ** 2
+                e_out = ((xo - 100) / 84.0) ** 2 + ((y - 81.5) / 14.5) ** 2
+                if e_in <= 1:
+                    c = o(66 + (xo - 66) % 20, min(max(y, 72), 91))
+                elif e_out <= 1:
+                    c = o(95, 68)
+                else:
+                    c = floor_c
+            r.put(x, y, c)
+    return r.save()
+
+ROOMS = {"03": paint_03, "04": paint_04, "05": paint_05, "06": paint_06, "07": paint_07}
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
