@@ -53,20 +53,20 @@
     }
 
     // Native size of each room object and where it sits (top-left) per home background, keyed by the
-    // background's file name. Everything is on the wall above the furniture; the camera, the only
+    // background's file name. Everything lies in the play area (art x 51..161) above the furniture; the camera, the only
     // tappable one, stays far above the rear display's untouchable bottom band.
     const SIZES = {
         calendar: [17, 27], clock: [13, 13], weather: [13, 13], thermometer: [17, 24], camera: [18, 13],
         router: [16, 12], radio: [16, 16],
     };
     const DEFAULT_LAYOUT = {
-        calendar: [2, 2], clock: [21, 2], weather: [21, 17], thermometer: [38, 2], camera: [70, 4],
-        router: [78, 50], radio: [78, 66],
+        calendar: [53, 2], clock: [72, 2], weather: [72, 17], thermometer: [89, 2], camera: [121, 4],
+        router: [129, 50], radio: [129, 66],
     };
     const LAYOUTS = {
-        '03.png': { calendar: [8, 2], clock: [27, 2], weather: [27, 17], thermometer: [44, 2], camera: [76, 2] },
-        '07.png': { calendar: [16, 3], clock: [42, 3], weather: [42, 18], thermometer: [56, 3], camera: [75, 3] },
-        '08.png': { calendar: [4, 3], clock: [24, 3], weather: [24, 17], thermometer: [44, 3], camera: [74, 12] },
+        '03.png': { calendar: [59, 2], clock: [78, 2], weather: [78, 17], thermometer: [95, 2], camera: [127, 2] },
+        '07.png': { calendar: [67, 3], clock: [93, 3], weather: [93, 18], thermometer: [107, 3], camera: [126, 3] },
+        '08.png': { calendar: [55, 3], clock: [75, 3], weather: [75, 17], thermometer: [95, 3], camera: [125, 12] },
     };
     const fileOf = (src) => String(src || '').split('/').pop();
     const layoutFor = (src) => Object.assign({}, DEFAULT_LAYOUT, LAYOUTS[fileOf(src)] || {});

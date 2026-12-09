@@ -9,7 +9,7 @@
     const { createNotices, carouselSlots, relativeTime, walkStatus } = window.NoticeMachine;
 
     const TICK_MS = 250;
-    const ENVELOPE = { w: 22, h: 16, x: 37, y: 30 };
+    const ENVELOPE = { w: 22, h: 16, x: Math.round(window.PlayArea ? window.PlayArea.centreX(22) - 0.5 : 95), y: 30 };
     const WALK_SPEED = 0.03;
     const WALK_MAX_MS = 20000;
     const FLY_MS = 650;
@@ -223,7 +223,8 @@
         const end = () => finishWalk(w, notice);
         pet.speedOverride = WALK_SPEED;
         pet.stopMove();
-        pet.targetX = 0;
+        // The envelope hangs off the pet's left side, so stop short of the play area's edge to keep it out of the lens strip.
+        pet.targetX = (window.PlayArea ? window.PlayArea.X : 51) + Math.ceil(ENVELOPE.w * 0.55) + 1;
         const driver = Pet.scriptedEventDrivers && Pet.scriptedEventDrivers.moveCheck;
         pet.triggerScriptedState('moving', WALK_MAX_MS, false, true, end, driver ? driver.bind({ pet }) : undefined);
         // triggerScriptedState wraps `end`; the wrapper is what the pet holds while the walk is ours.
@@ -296,9 +297,9 @@
 
     function envelopeRect() {
         const canvas = App.drawer && App.drawer.canvas;
-        const r = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0, width: 576 };
-        const k = r.width / 96 || 6;
-        if (!envelopeObj || envelopeObj.isRemoved) return { cx: r.left + 12 * k, cy: r.top + 40 * k };
+        const r = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0, width: 972 };
+        const k = canvas && canvas.width ? r.width / canvas.width || 6 : 6;
+        if (!envelopeObj || envelopeObj.isRemoved) return { cx: r.left + 106 * k, cy: r.top + 38 * k };
         const b = envelopeObj.getBoundingBox();
         return { cx: r.left + (b.x + b.width / 2) * k, cy: r.top + (b.y + b.height / 2) * k };
     }

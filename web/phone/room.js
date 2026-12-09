@@ -9,6 +9,7 @@
     const NAMES = ['camera', 'clock', 'calendar', 'thermometer', 'frame', 'weather', 'router', 'radio', 'flash', 'font'];
     const WALL_Z = App.constants.BACKGROUND_Z + 0.5;
     const CAMERA_DELAY_MS = 400;
+    const PLAY_X = 51;
     const WEATHER_FRAME = { clear: 0, cloudy: 1, fog: 2, rain: 3, snow: 4, storm: 5 };
 
     const INK = '#3a2a3e';
@@ -187,14 +188,6 @@
 
     const minuteKey = (d) => d.getFullYear() * 1e8 + d.getMonth() * 1e6 + d.getDate() * 1e4 + d.getHours() * 100 + d.getMinutes();
 
-    function sideWidthNative() {
-        const g = PhoneWorld.geometry;
-        const s = PhoneWorld.scale;
-        if (!g || !s) return 0;
-        return Math.floor((g.widthPx - (g.cutoutPx + 4 + 96 * s)) / s);
-    }
-    const sideUsable = () => sideWidthNative() >= 14;
-
     function make(kind, x, y, render, extra) {
         const o = new Object2d(Object.assign({ x, y, z: WALL_Z, parent: sceneObj }, extra));
         o.image = render();
@@ -236,7 +229,7 @@
         if (!cam || cam.hidden || !window.CameraTap) return null;
         const others = objects.filter((o) => o !== cam && !o.isRemoved && !o.hidden).map((o) => o.getBoundingBox());
         const c = App.drawer.canvas;
-        return window.CameraTap.tapArea(cam.getBoundingBox(), others, { x: 0, y: 0, width: c.width, height: c.height });
+        return window.CameraTap.tapArea(cam.getBoundingBox(), others, { x: PLAY_X, y: 0, width: c.width - PLAY_X, height: c.height });
     }
 
     function toGame(p) {
@@ -317,10 +310,8 @@
             const cam = make('camera', L.camera[0], L.camera[1], () => { const c = makeCanvas(18, 13); c.getContext('2d').drawImage(IMG.camera, 0, 0); return c; });
             return cam;
         });
-        if (!sideUsable()) {
-            add('router', () => make('router', L.router[0], L.router[1], () => renderers.router(state)));
-            add('radio', () => make('radio', L.radio[0], L.radio[1], () => renderers.radio(state)));
-        }
+        add('router', () => make('router', L.router[0], L.router[1], () => renderers.router(state)));
+        add('radio', () => make('radio', L.radio[0], L.radio[1], () => renderers.radio(state)));
     }
 
     function refresh() {
@@ -328,23 +319,6 @@
             if (o.isRemoved) continue;
             if (o.kind === 'weather' || o.kind === 'thermometer' || o.kind === 'router' || o.kind === 'radio') o.image = o.render();
         }
-        drawSide();
-    }
-
-    function drawSide() {
-        const el = document.getElementById('phone-side');
-        if (!el || !el.getContext || !sideUsable() || !loaded) return;
-        const w = sideWidthNative();
-        const h = Math.floor(PhoneWorld.geometry.heightPx / PhoneWorld.scale);
-        if (el.width !== w || el.height !== h) {
-            el.width = w;
-            el.height = h;
-        }
-        const x = el.getContext('2d');
-        x.imageSmoothingEnabled = false;
-        x.clearRect(0, 0, w, h);
-        if (usable('router')) x.drawImage(renderers.router(state), Math.floor((w - 16) / 2), 12);
-        if (usable('radio')) x.drawImage(renderers.radio(state), Math.floor((w - 16) / 2), 30);
     }
 
     function applyWeather() {
@@ -361,7 +335,7 @@
             let next = 0;
             let until = 0;
             flash = new Object2d({
-                x: 0, y: 0, z: 999.2, width: 96, height: 96, static: true, opacity: 0,
+                x: 0, y: 0, z: 999.2, width: 162, height: 96, static: true, opacity: 0,
                 onDraw: (me) => {
                     const t = App.time;
                     if (!next) next = t + 4000 + Math.random() * 8000;

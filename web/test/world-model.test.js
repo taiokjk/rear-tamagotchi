@@ -78,6 +78,8 @@ test('skyFor per weather word', () => {
 });
 
 const GAME = 96;
+const ART_W = 162;
+const PLAY_X = 51;
 const BOTTOM_BLOCKED_NATIVE = Math.ceil(93 / 6); // the rear's bottom 93 px at the usual 6x scale
 const KINDS = ['calendar', 'clock', 'weather', 'thermometer', 'camera', 'router', 'radio'];
 
@@ -97,10 +99,9 @@ test('every layout places every object, with a known size', () => {
     }
 });
 
-test('no two wall objects overlap in any layout (router and radio live on the side canvas)', () => {
-    const wall = KINDS.filter((k) => k !== 'router' && k !== 'radio');
+test('no two wall objects overlap in any layout (router and radio are in the room)', () => {
     for (const [name, layout] of layouts()) {
-        const rects = wall.map((k) => rectOf(layout, k));
+        const rects = KINDS.map((k) => rectOf(layout, k));
         for (let i = 0; i < rects.length; i++) {
             for (let j = i + 1; j < rects.length; j++) {
                 const a = rects[i], b = rects[j];
@@ -111,13 +112,20 @@ test('no two wall objects overlap in any layout (router and radio live on the si
     }
 });
 
-test('all objects lie inside the 96x96 game, in-room router and radio included', () => {
+test('all objects lie inside the play area (x >= 51, right edge <= 162, y inside 96)', () => {
     for (const [name, layout] of layouts()) {
         for (const kind of KINDS) {
             const r = rectOf(layout, kind);
-            assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= GAME && r.y + r.h <= GAME, `${name}: ${kind} is outside the room`);
+            assert.ok(r.x >= PLAY_X && r.y >= 0 && r.x + r.w <= ART_W && r.y + r.h <= GAME, `${name}: ${kind} is outside the play area`);
         }
     }
+});
+
+test('wide layout anchors', () => {
+    assert.deepStrictEqual(M.layoutFor('02.png').camera, [121, 4]);
+    assert.deepStrictEqual(M.layoutFor('03.png').camera, [127, 2]);
+    assert.deepStrictEqual(M.layoutFor('02.png').router, [129, 50]);
+    assert.deepStrictEqual(M.layoutFor('02.png').radio, [129, 66]);
 });
 
 test('the tappable camera ends above the untouchable bottom band', () => {
