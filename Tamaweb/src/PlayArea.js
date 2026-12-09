@@ -38,5 +38,19 @@
         return X + WIDTH;
     }
 
-    return { shift96, rightEdge, X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, isFixedBackground };
+    // Walk-ins/outs that used to start or end off-screen left ('-30%') would now be
+    // visible in the lens strip (x < X); send them via the right edge instead.
+    // '0%' (pet centred on the left edge) becomes a pet standing at the left edge.
+    function offLeft(v) {
+        if (typeof v === "string" && v.indexOf("%") >= 0) {
+            const p = parseFloat(v);
+            if (p < 0) return rightEdge();
+            if (p === 0) return X;
+        } else if (typeof v === "number" && v < 0 && v > -500) {
+            return rightEdge();
+        }
+        return v;
+    }
+
+    return { offLeft, shift96, rightEdge, X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, isFixedBackground };
 });

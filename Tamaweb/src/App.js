@@ -248,6 +248,9 @@ const App = {
             const migrated = FurnitureMigrate.migrateFurniture({
                 furniture: loadedData.furniture,
                 furnitureWide: loadedData.furnitureWide === true,
+            }, (item) => {
+                const def = this.getFurnitureDefFromId?.(item.id);
+                return def?.width || def?.image?.width || 0;
             });
             this.ownedFurniture = Array.isArray(migrated.furniture)
                 ? migrated.furniture
@@ -4413,7 +4416,8 @@ const App = {
             refreshTime: Missions.refreshTime,
         });
         setItem("furniture", App.ownedFurniture);
-        setItem("furnitureWide", true);
+        // a failed load leaves furniture unmigrated; marking it wide would skip the shift for good
+        if (!App.loadedData?.hasLoadError) setItem("furnitureWide", true);
         setItem("plants", App.plants);
         setItem("animals", {
             ...App.animals,

@@ -1799,7 +1799,7 @@ class Pet extends Object2d {
                     if(!this.init){
                         this.init = true;
                         App.setScene(App.scene.skate_park);
-                        this.animationPosition = {x: -30, y: 75};
+                        this.animationPosition = {x: PlayArea.X, y: 75};
                         this.pet.setState('idle_side');
                         this.pet.inverted = true;
                         this.animationSpeed = 0.075;
@@ -1809,7 +1809,7 @@ class Pet extends Object2d {
 
                     this.animationPosition.x += this.animationSpeed * App.deltaTime;
                     const isRightPast = this.animationPosition.x > App.drawer.bounds.width + 32;
-                    const isLeftPast = this.animationPosition.x < -64;
+                    const isLeftPast = this.animationPosition.x < PlayArea.X;
 
                     if(isRightPast || isLeftPast) {
                         // crossed

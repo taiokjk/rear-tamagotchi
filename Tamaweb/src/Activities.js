@@ -237,7 +237,7 @@ class Activities {
         new Object2d({
             parent,
             img: 'resources/img/misc/fishing_rod.png',
-            x: 0, y: 0, z: App.constants.ACTIVE_PET_Z + 1,
+            x: PlayArea.OLD_X, y: 0, z: App.constants.ACTIVE_PET_Z + 1,
             onDraw: (me) => {
                 me.invisible = !isHookCast();
 
@@ -335,7 +335,7 @@ class Activities {
             parent,
             depthMode: Object2d.DEPTH_MODE.none,
             img: 'resources/img/background/outside/vacation_sea_l_01.png',
-            x: 0, y: 0, z: 1,
+            x: PlayArea.OLD_X, y: 0, z: 1,
             opacity: 1,
             onDraw: (me) => {
                 Object2d.animations.flip(me, 700);
@@ -349,7 +349,7 @@ class Activities {
             parent,
             depthMode: Object2d.DEPTH_MODE.none,
             img: 'resources/img/background/outside/vacation_sea_l_01.png',
-            x: 0, y: 0, z: 3,
+            x: PlayArea.OLD_X, y: 0, z: 3,
             opacity: 0.3,
             // composite: 'darken',
 
@@ -636,13 +636,13 @@ class Activities {
 
         const clippedCounterObject = new Object2d({
             img: App.scene.post_office.image,
-            x: 0, y: 0, z: App.pet.z - 1,
+            x: App.background.x, y: 0, z: App.pet.z - 1,
             clip: [
                 [42, 51],
                 [44, 70],
                 [95, 70],
                 [95, 51],
-            ]
+            ].map(([cx, cy]) => [PlayArea.shift96(cx), cy])
         })
 
         const clerkDefinition = new PetDefinition({
@@ -1299,7 +1299,7 @@ class Activities {
 
         const tableObject = new Object2d({
             img: 'resources/img/misc/restaurant_table_01.png',
-            x: 0, y: 0, z: App.pet.z + 1,
+            x: PlayArea.OLD_X, y: 0, z: App.pet.z + 1,
         })
 
         App.pet.stopMove();
@@ -2030,7 +2030,7 @@ class Activities {
 
         const ufoObject = new Object2d({
             image: App.preloadedResources['resources/img/misc/ufo_02.png'],
-            x: 0, y: 0, z: App.constants.ACTIVE_PET_Z + 1,
+            x: PlayArea.OLD_X, y: 0, z: App.constants.ACTIVE_PET_Z + 1,
         });
         const ufoBeamObject = new Object2d({
             image: App.preloadedResources['resources/img/misc/ufo_01.png'],
@@ -2902,7 +2902,7 @@ class Activities {
 
         const outOverlay = new Object2d({
             img: 'resources/img/misc/out_overlay_01.png',
-            x: 0, y: 0, z: 10,
+            x: PlayArea.OLD_X, y: 0, z: 10,
             invisible: hasVisualizer,
         });
 
@@ -3865,7 +3865,7 @@ class Activities {
         setTimeout(() => App.playSound('resources/sounds/online_hub_transition_01.ogg', true));
         const fadeOverlay = new Object2d({
             img: 'resources/img/misc/cyberpunk_overlay_01.png',
-            x: 0, y: 0, z: 555, opacity: 0, direction: true,
+            x: PlayArea.OLD_X, y: 0, z: 555, opacity: 0, direction: true,
             onDraw: (me) => {
                 Object2d.animations.flip(me, 1000);
                 if(me.direction) me.opacity += 0.00025* App.deltaTime;
@@ -4374,7 +4374,7 @@ class Activities {
 
         const potObject = new Object2d({
             img: 'resources/img/misc/cooking_pot_p01.png',
-            z: 30, x: 0, y: 0,
+            z: 30, x: PlayArea.OLD_X, y: 0,
         });
         const potInsideObject = new Object2d({
             img: 'resources/img/misc/cooking_pot_p02.png',
@@ -4389,7 +4389,7 @@ class Activities {
         });
 
         const starLogicHandler = (me) => {
-            if(!me._originX) me._originX = me.config.drawer.getRelativePositionX(50 - 11);
+            if(!me._originX) me._originX = PlayArea.shift96((50 - 11) / 100 * PlayArea.OLD);
             if(!me._originY) me._originY = me.config.drawer.getRelativePositionY(50 - 11);
             if(me._current === undefined || me._current == Math.PI) me._current = 0;
 
@@ -4524,7 +4524,7 @@ class Activities {
         let curtainTargetElevation = 16, step = 0;
         const curtainObject = new Object2d({
             img: 'resources/img/misc/dresser_curtain_01.png',
-            x: 0, y: -100, z: 9,
+            x: PlayArea.OLD_X, y: -100, z: 9,
             onDraw: (curtain) => {
                 // curtain.y = lerp(curtain.y, curtainTargetElevation, 0.001 * App.deltaTime);
                 curtain.targetY = curtainTargetElevation;
@@ -4619,7 +4619,7 @@ class Activities {
 
         const standObject = new Object2d({
             img: 'resources/img/misc/stand_01_booth.png',
-            x: PlayArea.shift96(0), y: 0, z: 19,
+            x: PlayArea.OLD_X, y: 0, z: 19,
             parent: App.currentSceneObject,
             onRemove: () => {
                 setTimeout(() => backgroundMusic.stop());
@@ -4728,7 +4728,7 @@ class Activities {
         new Object2d({
             image: App.preloadedResources['resources/img/misc/ufo_01.png'],
             y: 0,
-            x: 0,
+            x: PlayArea.OLD_X,
             opacity: 0,
             targetOpacity: 1,
             onDraw: (me) => {
@@ -4994,13 +4994,13 @@ class Activities {
 
         const bathClippedObject = new Object2d({
             img: App.scene.bathroom.image,
-            x: 0, y: 0, z: 19,
+            x: App.background.x, y: 0, z: 19,
             clip: [
                 [38, 51],
                 [38, 68],
                 [81, 68],
                 [81, 51],
-            ]
+            ].map(([cx, cy]) => [PlayArea.shift96(cx), cy])
         })
 
         App.pet.stopMove();
@@ -5076,7 +5076,7 @@ class Activities {
         const heartSpawner = setInterval(() => {
             new Object2d({
                 img: 'resources/img/misc/wedding_heart_01.png',
-                x: 0, y: 0, scale: 0, opacity: 0.95,
+                x: PlayArea.OLD_X, y: 0, scale: 0, opacity: 0.95,
                 composite: 'color-burn',
                 onDraw: (me) => {
                     me.scale += 0.00115 * App.deltaTime;
@@ -5479,14 +5479,14 @@ class Activities {
         const deskClippedObject = new Object2d({
             parent: App.currentSceneObject,
             img: App.scene.classroom.image,
-            x: 0, y: 0, z: App.constants.ACTIVE_PET_Z,
+            x: App.background.x, y: 0, z: App.constants.ACTIVE_PET_Z,
             depthMode: Object2d.DEPTH_MODE.y,
             clip: [
                 [21, 51],
                 [21, 82],
                 [74, 82],
                 [74, 51],
-            ]
+            ].map(([cx, cy]) => [PlayArea.shift96(cx), cy])
         })
 
         const STUDENT_COUNT = random(3, 5);
@@ -8454,7 +8454,7 @@ class Activities {
     static task_foam(middleFn, endFn){
         let foam = new Object2d({
             img: 'resources/img/misc/foam_01.png',
-            x: 0, y: 0, z: 1001,
+            x: PlayArea.OLD_X, y: 0, z: 1001,
             onDraw: (me) => {
                 Object2d.animations.flip(me, 400)
             }
@@ -8823,9 +8823,9 @@ class TimelineDirector {
                     me.scriptedEventDriverFn = false;
                 }
             };
+            x = PlayArea.offLeft(x);
             if(typeof x === 'string'){
-                const percent = parseFloat(x);
-                x = App.drawer.getRelativePositionX(percent) - (this.getSize() / 2);
+                x = PlayArea.resolveX(x) - (this.getSize() / 2);
             }
             this.actor.targetX = x;
             this.actor.targetY = y;
@@ -8835,7 +8835,7 @@ class TimelineDirector {
 
     setPosition = ({x, y}) => {
         if(!this.actor) return;
-        if(x) this.actor.x = x;
+        if(x) this.actor.x = PlayArea.offLeft(x);
         if(y) this.actor.y = y;
     }
     setState = (state) => this.actor?.setState?.(state);
@@ -8960,9 +8960,9 @@ class TimelineDirector {
             const startY = actor.y;
             const initialPositionOffset = actor.positionOffset.y;
 
+            x = PlayArea.offLeft(x);
             if (typeof x === 'string') {
-                const percent = parseFloat(x);
-                x = App.drawer.getRelativePositionX(percent) - (this.getSize() / 2);
+                x = PlayArea.resolveX(x) - (this.getSize() / 2);
             }
             if (typeof y === 'string') {
                 const percent = parseFloat(y);

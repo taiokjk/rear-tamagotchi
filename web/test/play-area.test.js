@@ -57,3 +57,14 @@ test('pet wander bounds: left edge is the play area, right edge leaves room for 
     assert.strictEqual(P.resolveX('100%') - 16, 146);
     assert.strictEqual(P.X + P.WIDTH - 16, 146);
 });
+
+test('offLeft sends negative walk-ins to the right edge, keeps the rest', () => {
+    assert.strictEqual(P.offLeft('-30%'), 162);
+    assert.strictEqual(P.offLeft('0%'), 51);
+    assert.strictEqual(P.offLeft(-32), 162);
+    assert.strictEqual(P.offLeft('40%'), '40%');
+    assert.strictEqual(P.offLeft(80), 80);
+    assert.strictEqual(P.offLeft(8), 8);
+    assert.strictEqual(P.offLeft(-999), -999);
+    assert.strictEqual(P.offLeft(undefined), undefined);
+});

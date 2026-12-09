@@ -37,3 +37,9 @@ test('does not mutate the input', () => {
     assert.strictEqual(input.furniture[0].x, 10);
     assert.strictEqual(input.furnitureWide, undefined);
 });
+
+test('migrated x is clamped into the play area using the item width', () => {
+    const r = migrateFurniture({ furniture: [{ id: 'a', x: 120 }, { id: 'b', x: -20 }] }, () => 16);
+    assert.strictEqual(r.furniture[0].x, 146);
+    assert.strictEqual(r.furniture[1].x, 51);
+});
