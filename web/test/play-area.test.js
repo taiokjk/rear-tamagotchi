@@ -27,6 +27,11 @@ test('bgPlacement: 96 art sits at x 51, 162 art fills the canvas', () => {
     assert.deepStrictEqual(P.bgPlacement(162, 96), { x: 0, width: 162, wide: true });
 });
 
+test('bgPlacement: 162 wide but not 96 high is not the wide play area', () => {
+    assert.deepStrictEqual(P.bgPlacement(162, 64), { x: 51, width: 96, wide: false });
+    assert.deepStrictEqual(P.bgPlacement(162, 162), { x: 51, width: 96, wide: false });
+});
+
 test('constants', () => {
     assert.deepStrictEqual([P.X, P.WIDTH, P.ART, P.HEIGHT, P.OLD_X, P.OLD], [51, 111, 162, 96, 51, 96]);
 });

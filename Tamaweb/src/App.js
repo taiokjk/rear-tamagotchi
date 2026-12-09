@@ -211,6 +211,7 @@ const App = {
         // init
         this.initSound();
         App.drawer = new Drawer(document.querySelector(".graphics-canvas"));
+        App.drawer.usePlayArea = true;
         Object2d.setDrawer(App.drawer);
 
         // moment settings
@@ -2148,22 +2149,44 @@ const App = {
     },
     placeBackground() {
         const bg = App.background;
-        const apply = () => {
-            const w = bg.image?.naturalWidth || bg.image?.width;
-            const h = bg.image?.naturalHeight || bg.image?.height;
-            if (!w) return false;
+        const img = bg.image;
+        if (!img) return;
+        const place = (w, h) => {
             if (PlayArea.isFixedBackground(w, h)) {
-                const place = PlayArea.bgPlacement(w, h);
-                bg.x = place.x;
-                bg.width = place.width;
+                const p = PlayArea.bgPlacement(w, h);
+                bg.x = p.x;
+                bg.width = p.width;
             } else {
                 bg.x = 0;
                 bg.width = PlayArea.OLD;
             }
-            return true;
         };
-        if (apply() && bg.image.complete) return;
-        bg.image?.addEventListener?.("load", apply, { once: true });
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (w > 0) {
+            place(w, h);
+            return;
+        }
+        // Object2d swaps in a recoloured canvas on load, so compare by imageSrc, not object identity
+        const src = bg.imageSrc;
+        const isStale = () => App.background.imageSrc !== src;
+        const cleanup = () => {
+            img.removeEventListener("load", onLoad);
+            img.removeEventListener("error", onError);
+        };
+        const onLoad = () => {
+            cleanup();
+            if (isStale()) return;
+            place(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        };
+        const onError = () => {
+            cleanup();
+            if (isStale()) return;
+            bg.x = PlayArea.OLD_X;
+            bg.width = PlayArea.OLD;
+        };
+        img.addEventListener?.("load", onLoad);
+        img.addEventListener?.("error", onError);
     },
     reloadScene(noPositionChange) {
         App.setScene(App.currentScene, noPositionChange);

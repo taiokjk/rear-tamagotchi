@@ -23,7 +23,7 @@
         return X + (WIDTH - w) / 2;
     }
     function bgPlacement(imgW, imgH) {
-        if (imgW === ART) return { x: 0, width: ART, wide: true };
+        if (imgW === ART && imgH === HEIGHT) return { x: 0, width: ART, wide: true };
         return { x: OLD_X, width: OLD, wide: false };
     }
     // true for images the engine places itself (square 96 or 162x96); others scroll

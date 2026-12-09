@@ -96,7 +96,7 @@ class Drawer {
                     object.x.toString().slice(0, object.x.toString().length - 1),
                 );
                 object.x =
-                    (this.bounds.width === PlayArea.ART
+                    (this.usePlayArea
                         ? PlayArea.resolveX(`${xPercent}%`)
                         : this.getRelativePositionX(xPercent)) -
                     width / 2;
