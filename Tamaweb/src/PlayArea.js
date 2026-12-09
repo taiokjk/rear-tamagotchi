@@ -26,6 +26,10 @@
         if (imgW === ART && imgH === HEIGHT) return { x: 0, width: ART, wide: true };
         return { x: OLD_X, width: OLD, wide: false };
     }
+    // overlays/underlays follow the same rule as backgrounds: 162x96 sits at 0, anything else at OLD_X
+    function overlayX(imgW, imgH) {
+        return imgW === ART && imgH === HEIGHT ? 0 : OLD_X;
+    }
     // true for images the engine places itself (square 96 or 162x96); others scroll
     function isFixedBackground(imgW, imgH) {
         return (imgW === OLD && imgH === OLD) || (imgW === ART && imgH === HEIGHT);
@@ -52,5 +56,5 @@
         return v;
     }
 
-    return { offLeft, shift96, rightEdge, X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, isFixedBackground };
+    return { offLeft, shift96, rightEdge, X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, overlayX, isFixedBackground };
 });

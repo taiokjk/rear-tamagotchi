@@ -134,3 +134,15 @@ test('the tappable camera ends above the untouchable bottom band', () => {
         assert.ok(r.y + r.h <= GAME - BOTTOM_BLOCKED_NATIVE, `${name}: camera reaches the bottom band`);
     }
 });
+
+test('every selectable home room resolves to a valid in-play-area layout (default unless overridden)', () => {
+    const rooms = ['02', '03', '04', '05', '06', '07', '08', '09', '10', 'c_01', 'ex_01', 'ex_01_fs',
+        'cc_01', 'cc_02', 'cc_03', 'cc_04', 'cc_05', 'cc_06', 'cc_07', 'cc_08', 'cc_09'];
+    for (const r of rooms) {
+        const layout = M.layoutFor(`resources/img/background/house/${r}.png`);
+        for (const kind of KINDS) {
+            const q = rectOf(layout, kind);
+            assert.ok(q.x >= PLAY_X && q.x + q.w <= ART_W && q.y + q.h <= GAME, `${r}: ${kind} outside play area`);
+        }
+    }
+});

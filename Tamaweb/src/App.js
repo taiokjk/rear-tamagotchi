@@ -331,7 +331,7 @@ const App = {
         App.uiFood.style.visibility = "hidden";
         document.querySelector(".graphics-wrapper").appendChild(App.uiFood);
 
-        App.darkOverlay = new Object2d({
+        App.darkOverlay = App.placeOverlay(new Object2d({
             img: "resources/img/background/house/dark_overlay.png",
             x: PlayArea.OLD_X,
             y: 0,
@@ -354,7 +354,7 @@ const App = {
                 me.opacity = clamp(currentOpacity, 0, 1);
                 me.isVisible = me.opacity > 0.2;
             },
-        });
+        }));
         App.sky = new Object2d({
             image: App.preloadedResources[
                 "resources/img/background/sky/night.png"
@@ -2203,6 +2203,25 @@ const App = {
         };
         img.addEventListener?.("load", onLoad);
         img.addEventListener?.("error", onError);
+    },
+    // Position an overlay/underlay by its image width (162 wide -> x 0, 96 wide -> OLD_X).
+    placeOverlay(obj) {
+        if (!obj) return obj;
+        const img = obj.image;
+        if (!img) return obj;
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (w > 0) {
+            obj.x = PlayArea.overlayX(w, h);
+            return obj;
+        }
+        const onLoad = () => {
+            img.removeEventListener("load", onLoad);
+            if (obj.isRemoved) return;
+            obj.x = PlayArea.overlayX(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        };
+        img.addEventListener?.("load", onLoad);
+        return obj;
     },
     reloadScene(noPositionChange) {
         App.setScene(App.currentScene, noPositionChange);

@@ -331,7 +331,7 @@ class Activities {
         })
 
         // base layer
-        new Object2d({
+        App.placeOverlay(new Object2d({
             parent,
             depthMode: Object2d.DEPTH_MODE.none,
             img: 'resources/img/background/outside/vacation_sea_l_01.png',
@@ -342,10 +342,10 @@ class Activities {
                 me.additionalX = Math.sin(me.waveFloat) * -2;
                 me.additionalY = Math.cos(me.waveFloat * 1) * 1;
             }
-        })
+        }))
 
         // overlay layer
-        const waveObject = new Object2d({
+        const waveObject = App.placeOverlay(new Object2d({
             parent,
             depthMode: Object2d.DEPTH_MODE.none,
             img: 'resources/img/background/outside/vacation_sea_l_01.png',
@@ -359,7 +359,7 @@ class Activities {
                 me.additionalX = Math.cos(me.waveFloat) * 2;
                 me.additionalY = Math.cos(me.waveFloat * -1) * 1;
             }
-        })
+        }))
 
         // nibbling fish
         const nibblingFish = new Fish({
@@ -634,16 +634,16 @@ class Activities {
         App.setScene(App.scene.post_office);
         App.toggleGameplayControls(false);
 
-        const clippedCounterObject = new Object2d({
+        const clippedCounterObject = App.placeOverlay(new Object2d({
             img: App.scene.post_office.image,
-            x: App.background.x, y: 0, z: App.pet.z - 1,
+            x: PlayArea.OLD_X, y: 0, z: App.pet.z - 1,
             clip: [
                 [42, 51],
                 [44, 70],
                 [95, 70],
                 [95, 51],
             ].map(([cx, cy]) => [PlayArea.shift96(cx), cy])
-        })
+        }))
 
         const clerkDefinition = new PetDefinition({
             // sprite: 'resources/img/character/chara_265b.png',
@@ -2692,14 +2692,6 @@ class Activities {
                 depthMode: Object2d.DEPTH_MODE.none,
             });
             spawnedGameObjects.push(backgroundObject);
-            new Object2d({
-                img: floorImage,
-                x: PlayArea.OLD, y: 0,
-                localZ: -3,
-                parent: backgroundObject,
-                isRelative: true,
-            });
-
             // decorators
             decorators?.({
                 parent: backgroundObject,
@@ -4992,16 +4984,16 @@ class Activities {
             App.playSound(`resources/sounds/ui_click_05.ogg`, true);
         });
 
-        const bathClippedObject = new Object2d({
+        const bathClippedObject = App.placeOverlay(new Object2d({
             img: App.scene.bathroom.image,
-            x: App.background.x, y: 0, z: 19,
+            x: PlayArea.OLD_X, y: 0, z: 19,
             clip: [
                 [38, 51],
                 [38, 68],
                 [81, 68],
                 [81, 51],
             ].map(([cx, cy]) => [PlayArea.shift96(cx), cy])
-        })
+        }))
 
         App.pet.stopMove();
         App.pet.x = '64%';
@@ -5476,10 +5468,10 @@ class Activities {
             },
         );
 
-        const deskClippedObject = new Object2d({
+        const deskClippedObject = App.placeOverlay(new Object2d({
             parent: App.currentSceneObject,
             img: App.scene.classroom.image,
-            x: App.background.x, y: 0, z: App.constants.ACTIVE_PET_Z,
+            x: PlayArea.OLD_X, y: 0, z: App.constants.ACTIVE_PET_Z,
             depthMode: Object2d.DEPTH_MODE.y,
             clip: [
                 [21, 51],
@@ -5487,7 +5479,7 @@ class Activities {
                 [74, 82],
                 [74, 51],
             ].map(([cx, cy]) => [PlayArea.shift96(cx), cy])
-        })
+        }))
 
         const STUDENT_COUNT = random(3, 5);
 

@@ -68,3 +68,10 @@ test('offLeft sends negative walk-ins to the right edge, keeps the rest', () => 
     assert.strictEqual(P.offLeft(-999), -999);
     assert.strictEqual(P.offLeft(undefined), undefined);
 });
+
+test('overlayX places 162x96 overlays at 0 and everything else at the old offset', () => {
+    assert.strictEqual(P.overlayX(162, 96), 0);
+    assert.strictEqual(P.overlayX(96, 96), 51);
+    assert.strictEqual(P.overlayX(162, 100), 51);
+    assert.strictEqual(P.overlayX(288, 96), 51);
+});

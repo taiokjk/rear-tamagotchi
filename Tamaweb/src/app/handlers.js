@@ -4355,14 +4355,14 @@ App.handlers = {
                 currentActivityIndex,
                 activitiesLength,
             }) => {
-                new Object2d({
+                App.placeOverlay(new Object2d({
                     img: "resources/img/background/outside/activities_decor_01.png",
                     x: PlayArea.OLD_X,
                     y: 0,
                     localZ: -2,
                     parent,
                     isRelative: true,
-                });
+                }));
                 Prefab.treeBunch({
                     seed: (currentActivityIndex % activitiesLength) * 6943,
                     parent,

@@ -109,7 +109,8 @@ App.scene = {
         image: "resources/img/background/outside/walkway_01.png",
     }),
     office: new Scene({
-        image: "resources/img/background/house/office_01.png",
+        // office_01 is a 288x96 spritesheet drawn by the activity; a squashed copy must not show behind it
+        image: "resources/img/background/outside/transparent.png",
     }),
     wedding: new Scene({
         petX: "50%",
@@ -158,7 +159,7 @@ App.scene = {
     seaVacation: new Scene({
         image: "resources/img/background/outside/vacation_sea_l_01.png",
         onLoad: () => {
-            this.seaCreatureObject = new Object2d({
+            this.seaCreatureObject = App.placeOverlay(new Object2d({
                 img: "resources/img/background/outside/vacation_sea_l_02.png",
                 x: PlayArea.OLD_X,
                 y: 15,
@@ -167,15 +168,15 @@ App.scene = {
                 onDraw: (me) => {
                     Object2d.animations.bob(me, 0.001, 0.04);
                 },
-            });
+            }));
 
-            this.boatObject = new Object2d({
+            this.boatObject = App.placeOverlay(new Object2d({
                 img: "resources/img/background/outside/vacation_sea_l_03.png",
                 x: PlayArea.OLD_X,
                 y: 0,
                 z: 6,
                 bobFloat: 1,
-            });
+            }));
 
             this.overlay = new Object2d({
                 img: "resources/img/misc/picture_overlay_01.png",
@@ -338,12 +339,12 @@ App.scene = {
                 true,
             );
 
-            this.underlay = new Object2d({
+            this.underlay = App.placeOverlay(new Object2d({
                 img: "resources/img/background/house/fortune_teller_01_underlay.png",
                 z: App.constants.BACKGROUND_Z - 1,
                 x: PlayArea.OLD_X,
                 y: 0,
-            });
+            }));
         },
         onUnload: () => {
             this.fortuneTellerNpc?.removeObject();
@@ -506,11 +507,11 @@ App.scene = {
     aquarium: new Scene({
         image: 'resources/img/background/house/aquarium_01.png',
         onLoad: function(){
-            this.overlay = new Object2d({
+            this.overlay = App.placeOverlay(new Object2d({
                 parent: App.currentSceneObject,
                 img: 'resources/img/background/house/aquarium_01_overlay.png',
                 x: 0, y: 0, z: App.constants.ACTIVE_PET_Z - 1,
-            })
+            }))
             pRandom.save();
 
             const VINE_HALF_WIDTH = 6;
