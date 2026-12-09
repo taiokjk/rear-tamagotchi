@@ -172,7 +172,42 @@ def market_01():
         (43, 57, r((0, 2), (30, 36)), r((94, 95))),
         (58, 95, r((0, 24)), r((72, 95))),
     ])
+    market_left(w)
     return w
+
+
+def market_left(w):
+    """Left strip touch-up: floor perspective lines converge on the same vanishing point as the original's
+    path edge (no stamped 25 px repeats), and the left stall gets its own goods (a bin of buns and a sign)."""
+    g = w.og
+    fl, q, r = g(0, 80), g(0, 93), g(2, 93)
+    e, dk = g(33, 24), g(36, 40)
+    for u in LSTRIP:
+        for y in range(69, 96):
+            w.put(u, y, fl)
+    # path edge passes (15,68) and (0,95); lines from the same vanishing point (48, 8) through floor base points
+    for x0, wd in ((-6, 4), (-22, 3), (-40, 3)):
+        for y in range(69, 96):
+            xc = 48 + (x0 - 48) * (y - 8) / 60.0
+            for k in range(-1, wd + 1):
+                u = round(xc) + k
+                w.put(u, y, q if k in (-1, wd) else r)
+    # left stall: replace the stamped crate row (rows 37..58) with a counter of buns in a trough
+    for u in range(-51, 0):
+        for y in range(37, 58):
+            w.put(u, y, g(3 + (u + 51) % 15, y) if y < 46 else g(0, y))
+    bun, hl, ds = g(41, 20), g(36, 50), g(36, 29)
+    import random as _r
+    rr = _r.Random("buns")
+    cx = -48
+    while cx < -6:
+        wd = rr.choice((6, 7, 8))
+        top = 44 + rr.choice((-1, 0, 1))
+        for u in range(cx, cx + wd):
+            for y in range(top, 53):
+                edge = (u in (cx, cx + wd - 1) and y < top + 2) or y == top
+                w.put(u, y, e if edge else (hl if (y == top + 1 or u == cx + 1) else bun))
+        cx += wd + rr.choice((1, 2, 3))
 
 
 def vacation_sea_l_03():
@@ -252,19 +287,42 @@ def park_02():
         for k in range(3):
             u = x0 - 4 + k * (wd // 2 + 2)
             w.put(u, ybase + 1, O); w.put(u + 1, ybase + 1, O)
+    def cluster(blobs):
+        """Crown = union of ellipses with ONE outline against the sky; sky stays transparent between crowns."""
+        pts = {}
+        for cx, cy, rx, ry in blobs:
+            for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
+                for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
+                    if ((x - cx) / (rx + .3)) ** 2 + ((y - cy) / (ry + .3)) ** 2 <= 1 and -OLD_X <= x < 111 and 0 <= y < 44:
+                        n = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+                        c = G
+                        if y > cy + ry * 0.35 and n > 0.4:
+                            c = S
+                        if (x - cx) < -rx * .15 and (y - cy) < -ry * .3 and (x - cx + rx * .5) ** 2 / (rx * .45) ** 2 + (y - cy + ry * .5) ** 2 / (ry * .27) ** 2 <= 1:
+                            c = T
+                        if pts.get((x, y)) in (None, S):
+                            pts[(x, y)] = c
+        return pts
+    allpts = {}
+    for blobs in ([(-47, 24, 5, 9), (-45, 14, 6, 8), (-42, 27, 5, 9), (-43, 35, 6, 6)],
+                  [(-31, 16, 6, 9), (-29, 8, 5, 6), (-26, 24, 6, 10), (-29, 33, 6, 6)],
+                  [(-14, 20, 6, 12), (-12, 11, 5, 6), (-9, 26, 6, 11), (-5, 13, 6, 9), (-2, 24, 6, 16), (-11, 35, 6, 6)]):
+        allpts.update(cluster(blobs))
+    for blobs in ([(98, 20, 9, 17), (101, 11, 7, 8)], [(111, 12, 7, 11), (109, 30, 7, 12)]):
+        allpts.update(cluster(blobs))
+    for (x, y), c in allpts.items():
+        w.put(x, y, c)
+    for (x, y) in allpts:
+        if any((x + dx, y + dy) not in allpts and y + dy < 34 and 0 <= y + dy and -OLD_X <= x + dx < 111
+               for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            w.put(x, y, O)
+    # far foliage behind the crowns: gaps below the sky line are filled with shade only
     for u in EXT:
-        for y in range(3, 44):
-            w.put(u, y, G)
-    for u in LSTRIP:
-        for y in range(0, 3):
-            w.put(u, y, G)
-    for cx, cy, rx, ry in [(-45, 14, 10, 12), (-34, 7, 11, 8), (-30, 24, 12, 13), (-18, 12, 11, 11), (-8, 24, 10, 12),
-                           (-47, 36, 8, 8), (-22, 36, 8, 7), (-2, 8, 9, 8)]:
-        blob(cx, cy, rx, ry)
+        for y in range(33, 44):
+            if (u, y) not in allpts:
+                w.put(u, y, S)
     trunk_at(-42, 36, 61)
     trunk_at(-18, 38, 60, wd=8)
-    for cx, cy, rx, ry in [(99, 12, 9, 10), (106, 8, 10, 8), (103, 26, 10, 12), (98, 36, 7, 7), (110, 36, 8, 7)]:
-        blob(cx, cy, rx, ry)
     trunk_at(100, 36, 61)
     return w
 
