@@ -178,12 +178,12 @@ App.scene = {
                 bobFloat: 1,
             }));
 
-            this.overlay = new Object2d({
+            this.overlay = App.placeOverlay(new Object2d({
                 img: "resources/img/misc/picture_overlay_01.png",
                 x: PlayArea.OLD_X,
                 y: 0,
                 z: 1000,
-            });
+            }));
         },
         onUnload: () => {
             this.seaCreatureObject.removeObject();

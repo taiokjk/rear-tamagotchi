@@ -6021,8 +6021,12 @@ App.handlers = {
                     postText.innerHTML = text; // text
                     if (pose) character.spritesheet.cellNumber = pose; // pose
                     if (backgroundImg) background.setImg(backgroundImg); // background
-                    if (backgroundSpritesheetDef)
+                    if (backgroundSpritesheetDef) {
                         background.spritesheet = backgroundSpritesheetDef;
+                        // wide sheet frames are cropped to the 96 art window like wide rooms
+                        if (backgroundSpritesheetDef.cellSize === PlayArea.ART)
+                            background.x = -PlayArea.OLD_X;
+                    }
             }
 
             if (!noMood) {

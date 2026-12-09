@@ -5391,14 +5391,20 @@ class Activities {
 
         const dynamicBackground = new Object2d({
             img: 'resources/img/background/house/office_01.png',
-            x: PlayArea.OLD_X, y: 0, z: App.constants.BACKGROUND_OBJECT_Z,
+            x: 0, y: 0, z: App.constants.BACKGROUND_OBJECT_Z,
             spritesheet: {
-                cellSize: PlayArea.OLD,
+                cellSize: PlayArea.ART,
                 cellNumber: 2,
                 rows: 1,
                 columns: 3
             },
-            onDraw: (me) => Object2d.animations.cycleThroughFrames(me, 250, true),
+            onDraw: (me) => {
+                // 3 x 162 wide sheet sits at 0; an old 3 x 96 sheet keeps the old placement
+                const wide = (me.image?.naturalWidth || me.image?.width) === PlayArea.ART * 3;
+                me.spritesheet.cellSize = wide ? PlayArea.ART : PlayArea.OLD;
+                me.x = wide ? 0 : PlayArea.OLD_X;
+                Object2d.animations.cycleThroughFrames(me, 250, true);
+            },
         })
 
         App.pet.stopMove();
