@@ -61,7 +61,7 @@
     };
     const DEFAULT_LAYOUT = {
         calendar: [53, 2], clock: [72, 2], weather: [72, 17], thermometer: [89, 2], camera: [121, 4],
-        router: [129, 50], radio: [129, 66],
+        router: [146, 50], radio: [146, 28],
     };
     const LAYOUTS = {
         '03.png': { calendar: [59, 2], clock: [78, 2], weather: [78, 17], thermometer: [95, 2], camera: [127, 2] },

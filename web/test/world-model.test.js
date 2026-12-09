@@ -124,8 +124,8 @@ test('all objects lie inside the play area (x >= 51, right edge <= 162, y inside
 test('wide layout anchors', () => {
     assert.deepStrictEqual(M.layoutFor('02.png').camera, [121, 4]);
     assert.deepStrictEqual(M.layoutFor('03.png').camera, [127, 2]);
-    assert.deepStrictEqual(M.layoutFor('02.png').router, [129, 50]);
-    assert.deepStrictEqual(M.layoutFor('02.png').radio, [129, 66]);
+    assert.deepStrictEqual(M.layoutFor('02.png').router, [146, 50]);
+    assert.deepStrictEqual(M.layoutFor('02.png').radio, [146, 28]);
 });
 
 test('the tappable camera ends above the untouchable bottom band', () => {
