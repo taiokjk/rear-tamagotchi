@@ -18,8 +18,11 @@ html, body {
 
 body { position: relative; }
 
-/* Tamaweb's scrolling leaf pattern fills .root, so it would show in the strips above and below the game. */
-.bg-pattern { display: none; }
+/* The leaves at the viewport edge are Tamaweb's decoration overlay (.overlay-container > img, drawn around the
+   window by App.initDecorationOverlay), not .bg-pattern. They would show in the strips above and below the game.
+   The scrolling .bg-pattern is hidden too; App.applySettings sets an inline display on it, hence !important. */
+.overlay-container,
+.bg-pattern { display: none !important; }
 
 #phone-backdrop {
     position: absolute;

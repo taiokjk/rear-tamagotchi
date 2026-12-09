@@ -77,3 +77,46 @@ test('an override can fill a side with a plain colour', () => {
     assert.deepStrictEqual(B.sourceColumns('a/t.png').leftFill, [1, 2, 3]);
     delete B.OVERRIDES['t.png'];
 });
+
+const mkArt = (fn) => {
+    const d = new Uint8ClampedArray(96 * 96 * 4);
+    for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) { const c = fn(x, y); d.set([c[0], c[1], c[2], 255], (y * 96 + x) * 4); }
+    return d;
+};
+
+test('rowScore is zero on a flat row and high on stripes', () => {
+    const flat = mkArt(() => [200, 180, 160]);
+    assert.strictEqual(B.rowScore(flat, 95, 10, 'right'), 0);
+    const stripes = mkArt((x) => (x % 2 ? [255, 255, 255] : [0, 0, 0]));
+    assert.ok(B.rowScore(stripes, 0, 10, 'left') > 500);
+});
+
+test('chooseSide skips a furniture column near the edge for a plain wall column', () => {
+    // right edge: columns 95..90 are a pillar pattern; column 88 and inward are plain wall
+    const art = mkArt((x, y) => (x >= 89 ? (x % 2 ? [20, 40, 200] : [250, 100, 100]) : [230, 220, 210]));
+    const s = B.chooseSide(art, 'right');
+    assert.ok(s.col <= 88 && s.col >= 83, 'picked ' + s.col);
+    assert.ok(s.score < 5);
+});
+
+test('chooseSide keeps the edge column when the wall is plain', () => {
+    const art = mkArt((x, y) => [200, 200 - y, 100]);
+    assert.strictEqual(B.chooseSide(art, 'left').col, 0);
+    assert.strictEqual(B.chooseSide(art, 'right').col, 95);
+});
+
+test('chooseSide picks a different column for rows where furniture stands', () => {
+    // plain wall except rows 40..59 where columns 90..95 hold a striped fridge
+    const art = mkArt((x, y) => (y >= 40 && y < 60 && x >= 90 ? (x % 2 ? [0, 0, 255] : [255, 0, 0]) : [220, 210, 200]));
+    const s = B.chooseSide(art, 'right');
+    assert.ok(s.rows[50] <= 89, 'row 50 uses ' + s.rows[50]);
+    assert.ok(s.rows[10] >= 89);
+});
+
+test('chooseColumns lets the override table win', () => {
+    const art = mkArt(() => [10, 10, 10]);
+    const c = B.chooseColumns(art, { left: 5 });
+    assert.strictEqual(c.left, 5);
+    assert.ok(c.leftRows.every((v) => v === 5));
+    assert.strictEqual(B.chooseColumns(art, { leftFill: [1, 2, 3] }).leftFill[0], 1);
+});

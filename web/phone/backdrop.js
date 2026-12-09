@@ -35,6 +35,72 @@
         };
     }
 
+    // Candidate source columns per side: the 13 nearest each edge.
+    const DEPTH = 13;
+    const WINDOW = 4;
+    const PREFER_EDGE = 0.5;
+    const ROW_SLACK = 6;
+    const candidates = (side) => Array.from({ length: DEPTH }, (_, i) => (side === 'left' ? i : GAME - 1 - i));
+
+    const at = (d, x, y) => { const o = (y * GAME + x) * 4; return [d[o], d[o + 1], d[o + 2], d[o + 3]]; };
+    const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+
+    // Horizontal variance of one row around column x: mean colour change across WINDOW adjacent columns
+    // (inward from the edge). Low means plain wall or floor; furniture and pillars score high.
+    function rowScore(d, x, y, side) {
+        const dir = side === 'left' ? 1 : -1;
+        let sum = 0;
+        let prev = at(d, x, y);
+        if (prev[3] < 255) return 1e6;
+        for (let k = 1; k < WINDOW; k++) {
+            const cur = at(d, x + dir * k, y);
+            if (cur[3] < 255) return 1e6;
+            sum += dist(prev, cur);
+            prev = cur;
+        }
+        return sum / (WINDOW - 1);
+    }
+
+    function columnScore(d, x, side) {
+        let sum = 0;
+        for (let y = 0; y < GAME; y++) sum += rowScore(d, x, y, side);
+        return sum / GAME;
+    }
+
+    // Per side: the best single column, and for every row the column to stretch. A row keeps the single
+    // column unless another candidate is clearly more uniform there (furniture standing on that row).
+    function chooseSide(d, side) {
+        const cands = candidates(side);
+        const edge = cands[0];
+        const scores = cands.map((x, i) => columnScore(d, x, side) + PREFER_EDGE * i);
+        let bi = 0;
+        scores.forEach((v, i) => { if (v < scores[bi]) bi = i; });
+        const col = cands[bi];
+        const rows = [];
+        for (let y = 0; y < GAME; y++) {
+            const own = rowScore(d, col, y, side);
+            let best = col;
+            let bestV = own;
+            cands.forEach((x, i) => {
+                const v = rowScore(d, x, y, side) + PREFER_EDGE * i;
+                if (v < bestV) { bestV = v; best = x; }
+            });
+            rows.push(own <= bestV + ROW_SLACK ? col : best);
+        }
+        return { col, rows, score: scores[bi], edge };
+    }
+
+    function chooseColumns(d, overrides) {
+        const o = overrides || {};
+        const left = chooseSide(d, 'left');
+        const right = chooseSide(d, 'right');
+        const out = { left: left.col, right: right.col, leftRows: left.rows, rightRows: right.rows, scores: { left: left.score, right: right.score } };
+        if (o.left !== undefined) { out.left = o.left; out.leftRows = Array(GAME).fill(o.left); }
+        if (o.right !== undefined) { out.right = o.right; out.rightRows = Array(GAME).fill(o.right); }
+        if (o.leftFill) out.leftFill = o.leftFill;
+        return out;
+    }
+
     function sourceColumns(imageSrc) {
         const o = OVERRIDES[fileOf(imageSrc)] || {};
         const cols = { left: o.left === undefined ? 0 : o.left, right: o.right === undefined ? GAME - 1 : o.right };
@@ -70,7 +136,7 @@
         return ch.map((v) => v.sort((a, b) => a - b)[v.length >> 1] || 0);
     }
 
-    const BackdropModel = { OVERRIDES, plan, sourceColumns, tintFrom, mulFromSamples, shouldRepaint, opaque, medianColor };
+    const BackdropModel = { OVERRIDES, plan, sourceColumns, rowScore, columnScore, chooseSide, chooseColumns, tintFrom, mulFromSamples, shouldRepaint, opaque, medianColor };
 
     if (typeof module !== 'undefined' && module.exports) { module.exports = { BackdropModel }; return; }
     window.BackdropModel = BackdropModel;
@@ -171,17 +237,23 @@
         let mul = 1;
         if (src) {
             const { canvas, data } = readArt(src);
-            const cols = sourceColumns(src.src);
+            const edgesOpaque = opaque(row(data, 0)) && opaque(row(data, GAME - 1));
+            const cols = chooseColumns(data, OVERRIDES[fileOf(src.src)]);
             const p = plan(g, scale, top, cols);
-            const edgesOpaque = opaque(column(data, cols.left)) && opaque(column(data, cols.right)) && opaque(row(data, 0)) && opaque(row(data, GAME - 1));
             if (edgesOpaque) {
                 if (cols.leftFill) {
                     x.fillStyle = `rgb(${cols.leftFill.join(',')})`;
                     x.fillRect(p.left.dstX, p.left.dstY, p.left.dstW, p.left.dstH);
-                } else {
-                    x.drawImage(canvas, p.left.srcX, 0, 1, GAME, p.left.dstX, p.left.dstY, p.left.dstW, p.left.dstH);
                 }
-                x.drawImage(canvas, p.right.srcX, 0, 1, GAME, p.right.dstX, p.right.dstY, p.right.dstW, p.right.dstH);
+                const bands = (rows, q) => {
+                    for (let y = 0; y < GAME; y++) {
+                        const y0 = q.dstY + Math.round((y * q.dstH) / GAME);
+                        const y1 = q.dstY + Math.round(((y + 1) * q.dstH) / GAME);
+                        x.drawImage(canvas, rows[y], y, 1, 1, q.dstX, y0, q.dstW, y1 - y0);
+                    }
+                };
+                if (!cols.leftFill) bands(cols.leftRows, p.left);
+                bands(cols.rightRows, p.right);
                 x.drawImage(canvas, 0, p.top.srcY, GAME, 1, p.top.dstX, p.top.dstY, p.top.dstW, p.top.dstH);
                 x.drawImage(canvas, 0, p.bottom.srcY, GAME, 1, p.bottom.dstX, p.bottom.dstY, p.bottom.dstW, p.bottom.dstH);
                 const corner = (cx, cy, dx, dy, dw, dh) => {
@@ -189,10 +261,10 @@
                     x.fillStyle = `rgb(${r},${gg},${b})`;
                     x.fillRect(dx, dy, dw, dh);
                 };
-                corner(cols.leftFill ? null : cols.left, 0, 0, 0, p.left.dstW, p.top.dstH);
-                corner(cols.leftFill ? null : cols.left, GAME - 1, 0, p.bottom.dstY, p.left.dstW, p.bottom.dstH);
-                corner(cols.right, 0, p.right.dstX, 0, p.right.dstW, p.top.dstH);
-                corner(cols.right, GAME - 1, p.right.dstX, p.bottom.dstY, p.right.dstW, p.bottom.dstH);
+                corner(cols.leftFill ? null : cols.leftRows[0], 0, 0, 0, p.left.dstW, p.top.dstH);
+                corner(cols.leftFill ? null : cols.leftRows[GAME - 1], GAME - 1, 0, p.bottom.dstY, p.left.dstW, p.bottom.dstH);
+                corner(cols.rightRows[0], 0, p.right.dstX, 0, p.right.dstW, p.top.dstH);
+                corner(cols.rightRows[GAME - 1], GAME - 1, p.right.dstX, p.bottom.dstY, p.right.dstW, p.bottom.dstH);
                 mul = mulFromSamples(wallSamples(data, frame));
                 if (mul < 1) {
                     x.fillStyle = `rgba(0,0,0,${1 - mul})`;
