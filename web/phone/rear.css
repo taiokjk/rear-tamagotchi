@@ -7,6 +7,19 @@
     --rear-width: 976px;
     --rear-height: 596px;
     --rear-side-left: 880px;
+    --rear-play-left: 308px;
+    --rear-play-width: 666px;
+}
+
+/* Menus and mini-game screens are direct children of .screen-wrapper (which starts at --rear-left); confine
+   them to the play area so nothing opens over the scenery strip by the lenses. Sizes are unchanged. */
+.screen-wrapper > .absolute-fullscreen,
+.screen-wrapper > .generic-list-container,
+.screen-wrapper > .generic-empty-container,
+.screen-wrapper > .generic-slider-container,
+.screen-wrapper > .post-container {
+    left: calc(var(--rear-play-left) - var(--rear-left));
+    width: var(--rear-play-width);
 }
 
 html, body {

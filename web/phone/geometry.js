@@ -15,6 +15,15 @@ window.PhoneWorld = window.PhoneWorld || {};
         return Math.max(1, Math.floor(Math.min(g.heightPx, g.widthPx - g.cutoutPx) / GAME));
     }
 
+    // Play area (art x 51..161 of the 162-wide canvas) in device px, for menus. The canvas is centred on the display.
+    const PLAY_X = 51;
+    const PLAY_W = 111;
+    const ART_W = 162;
+    function playRect(g, scale) {
+        const canvasLeft = Math.floor((g.widthPx - ART_W * scale) / 2);
+        return { left: canvasLeft + PLAY_X * scale, width: PLAY_W * scale };
+    }
+
     function readGeometry() {
         try {
             if (window.AndroidPhone && typeof window.AndroidPhone.geometry === 'function') {
@@ -55,6 +64,9 @@ window.PhoneWorld = window.PhoneWorld || {};
         style.setProperty('--rear-width', css(g.widthPx));
         style.setProperty('--rear-height', css(g.heightPx));
         style.setProperty('--rear-side-left', css(g.cutoutPx + GAP + GAME * scale));
+        const play = playRect(g, scale);
+        style.setProperty('--rear-play-left', css(play.left));
+        style.setProperty('--rear-play-width', css(play.width));
         style.setProperty('--rear-bottom-blocked', css(g.bottomBlockedPx));
         ensure('phone-backdrop', 'canvas');
         ensure('phone-carousel', 'div');
@@ -67,5 +79,5 @@ window.PhoneWorld = window.PhoneWorld || {};
     PhoneWorld.scaleFor = scaleFor;
     PhoneWorld.layout = layout;
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, FALLBACK };
+    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, playRect, FALLBACK };
 })();
