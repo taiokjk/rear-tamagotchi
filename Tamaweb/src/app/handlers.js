@@ -523,7 +523,6 @@ App.handlers = {
         );
     },
     open_main_menu: function () {
-        // The compact menus no longer cover the canvas, so scene taps reach this while a menu is up.
         if (App.preventNextGameplayControl) {
             App.preventNextGameplayControl = false;
             return;
@@ -538,6 +537,7 @@ App.handlers = {
         if (App.disableGameplayControls || App.settings.classicMainMenuUI) {
             return runControlOverwrite();
         }
+        // The compact menus no longer cover the canvas, so scene taps reach this while a menu is up.
         if (App.haveAnyDisplays()) return;
         UI.lastClickedButton = null;
         App.playSound(`resources/sounds/ui_click_06.ogg`, true);
