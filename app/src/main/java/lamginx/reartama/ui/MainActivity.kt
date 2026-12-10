@@ -212,10 +212,33 @@ class MainActivity : Activity() {
                 this.text = "Show on back"
                 isEnabled = shizuku.ready
                 setOnClickListener {
+                    update { it.copy(showOnBack = true) }
                     PetService.start(applicationContext)
                     WeatherPoll.nudge()
                 }
             },
+        )
+
+        content.addView(
+            Button(this).apply {
+                this.text = "Remove from back"
+                setOnClickListener { removeFromBack(restoreXiaomi = false) }
+            },
+        )
+
+        content.addView(
+            Button(this).apply {
+                this.text = "Restore original rear display"
+                isEnabled = shizuku.ready
+                setOnClickListener { removeFromBack(restoreXiaomi = true) }
+            },
+        )
+        content.addView(
+            text(
+                "Takes the pet off and brings back Xiaomi's own rear-screen app. " +
+                    "Tap \"Show on back\" to return to the pet.",
+                13f, colour = Color.GRAY,
+            ),
         )
 
         if (BuildConfig.DEBUG) {
@@ -226,6 +249,34 @@ class MainActivity : Activity() {
                     setOnClickListener { thread { bridge.place("{}", bridge.rearDisplayId(), true) } }
                 },
             )
+        }
+    }
+
+    /**
+     * Takes the pet off the rear and keeps it off: the service (and its watchdog) is stopped, the
+     * shell's keep-alive is told to stand down, and boot no longer brings it back. With
+     * [restoreXiaomi], HyperOS's own rear-screen app is also brought back.
+     */
+    private fun removeFromBack(restoreXiaomi: Boolean) {
+        update { it.copy(showOnBack = false) }
+        PetService.stop(applicationContext)
+        thread {
+            var hidden = bridge.hideAndWait()
+            // A watchdog placement already in flight when the service stopped can land after the
+            // first hide (place() clears the shell's hidden flag); a second one settles it.
+            Thread.sleep(HIDE_SETTLE_MS)
+            hidden = bridge.hideAndWait() || hidden
+            val restored = if (restoreXiaomi) bridge.restoreXiaomiRearApp() else true
+            runOnUiThread {
+                val msg = when {
+                    !restored -> "The pet is off the back, but Xiaomi's rear-screen app could not be restored."
+                    restoreXiaomi -> "Original rear display restored."
+                    hidden -> "The pet is off the back."
+                    else -> "The pet window was closed (Shizuku was not reachable to stop its keep-alive)."
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                render()
+            }
         }
     }
 
@@ -301,6 +352,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val FIX_TIMEOUT_MS = 15_000L
+        const val HIDE_SETTLE_MS = 1_500L
         const val REQUEST_LOCATION = 4118
     }
 }

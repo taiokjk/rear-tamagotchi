@@ -31,6 +31,12 @@ class PetConfigTest {
         assertEquals("Leeds", config.weatherCity)
         assertNull(config.lastFixLat); assertNull(config.lastFixLon)
         assertEquals(PetConfig.UI_SCALE_DEFAULT, config.rearUiScale)
+        assertEquals(true, config.showOnBack)
+    }
+
+    @Test fun `removed from back round trips`() {
+        val config = PetConfig(showOnBack = false)
+        assertEquals(config, Json.decodeFromString<PetConfig>(Json.encodeToString(config)))
     }
 
     @Test fun `ui scale round trips and is clamped`() {

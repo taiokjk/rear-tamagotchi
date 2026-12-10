@@ -184,6 +184,17 @@ class ShizukuBridge(private val context: Context) {
     }
 
     /**
+     * [hide], binding first so the shell's keep-alive is stopped too (it would otherwise put the
+     * window straight back). Blocks: never from the main thread. False when the service could
+     * not be reached, though the window itself is still told to finish.
+     */
+    fun hideAndWait(): Boolean {
+        context.sendBroadcast(Intent(RearActivity.ACTION_FINISH).setPackage(context.packageName))
+        val svc = awaitService() ?: return false
+        return try { svc.hide(); true } catch (e: Exception) { lost("hide", e); false }
+    }
+
+    /**
      * Whether the window is there: true or false when the service says, null when it cannot be
      * asked (unbound — a bind is started, and [onConnected] fires with a real answer).
      */

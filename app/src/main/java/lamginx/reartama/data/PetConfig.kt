@@ -20,6 +20,8 @@ data class PetConfig(
     val lastFixLat: Double? = null,
     val lastFixLon: Double? = null,
     val rearUiScale: Float = UI_SCALE_DEFAULT,
+    /** False after "Remove from back": boot and task removal then leave the rear alone. */
+    val showOnBack: Boolean = true,
 ) {
     companion object {
         const val UI_SCALE_MIN = 1.0f

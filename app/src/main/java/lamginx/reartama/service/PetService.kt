@@ -324,7 +324,7 @@ class PetService : Service() {
 
     // The process can be taken by "close all"; asking for the service back costs nothing.
     override fun onTaskRemoved(rootIntent: Intent?) {
-        runCatching { restart(this) }
+        if (ConfigStore.load(this).showOnBack) runCatching { restart(this) }
         super.onTaskRemoved(rootIntent)
     }
 
@@ -374,6 +374,11 @@ class PetService : Service() {
         /** Starts it without lighting the rear: boot and task removal. */
         fun restart(c: Context) {
             c.startForegroundService(Intent(c, PetService::class.java))
+        }
+
+        /** Stops the service, so its watchdog no longer puts the window back. "Remove from back". */
+        fun stop(c: Context) {
+            c.stopService(Intent(c, PetService::class.java))
         }
     }
 }

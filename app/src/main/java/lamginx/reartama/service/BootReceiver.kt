@@ -14,6 +14,7 @@ import android.util.Log
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (!lamginx.reartama.data.ConfigStore.load(context).showOnBack) return
         runCatching { PetService.restart(context) }
             .onFailure { Log.w("ReartamaBoot", "could not start the pet service: ${it.message}") }
     }
