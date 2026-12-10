@@ -1,0 +1,58 @@
+#!/bin/sh
+# Run the rear-display game in Chrome on this Mac, no phone or APK needed.
+#
+#   ./entrypoint            build the web files, serve them, open Chrome at rear-display size
+#   PORT=9000 ./entrypoint  another port
+#   NO_BUILD=1 ./entrypoint skip the Gradle sync (serve what was built last)
+#
+# Ctrl+C stops the server. Rerun after editing web/ or Tamaweb/ (or set NO_BUILD=1 and
+# run `./gradlew :app:syncTamaweb` yourself, then refresh the page).
+set -e
+cd "$(dirname "$0")"
+
+PORT="${PORT:-8110}"
+ASSETS=app/build/generated/tamaweb/assets
+URL="http://localhost:$PORT/tamaweb/index.html"
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+PROFILE="$PWD/build/chrome-rear-profile"
+
+if [ -z "${JAVA_HOME:-}" ]; then
+  for j in /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
+           "/Applications/Android Studio.app/Contents/jbr/Contents/Home"; do
+    [ -d "$j" ] && JAVA_HOME="$j" && break
+  done
+fi
+export JAVA_HOME
+
+if [ "${NO_BUILD:-0}" != "1" ]; then
+  echo "Syncing Tamaweb + phone layer into $ASSETS ..."
+  ./gradlew -q :app:syncTamaweb
+fi
+[ -f "$ASSETS/tamaweb/index.html" ] || { echo "no build at $ASSETS; run without NO_BUILD=1" >&2; exit 1; }
+
+if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "port $PORT is busy; try PORT=<other> ./entrypoint" >&2
+  exit 1
+fi
+
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ASSETS" >/dev/null 2>&1 &
+SERVER=$!
+trap 'kill $SERVER 2>/dev/null' EXIT INT TERM
+
+i=0
+until curl -fs -o /dev/null "$URL"; do
+  i=$((i + 1)); [ $i -gt 50 ] && { echo "server did not start" >&2; exit 1; }
+  sleep 0.1
+done
+
+echo "Serving $URL"
+if [ -x "$CHROME" ]; then
+  # Own profile so the flags apply even with your normal Chrome open. Scale factor 1 makes one
+  # CSS px one rear-display px, so the 976x596 layout is exact on a Retina screen.
+  "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check \
+    --force-device-scale-factor=1 --window-size=1000,680 --app="$URL" >/dev/null 2>&1 &
+else
+  echo "Chrome not found; open $URL yourself (DevTools device toolbar, 976 x 596)."
+fi
+echo "Ctrl+C to stop."
+wait $SERVER
