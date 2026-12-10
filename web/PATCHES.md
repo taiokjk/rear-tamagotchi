@@ -43,4 +43,5 @@
 - The phone layer (calendar, clock, weather, thermometer, camera, router, radio, envelope) is placed in room art coordinates by `world-model.js`; `#phone-side` is gone.
 - The light switch (`switch` in `world-model.js`, tapped like the camera) toggles `#room-dark`, a multiply layer over the whole rear display; the choice is kept in `localStorage.rearLightOff`.
 - Settings > gameplay settings > "Need decay" is a 0..1 slider (`App.settings.depletionRate`, read through `App.getDepletionScale()`). `Pet.statsManager` multiplies every positive gauge loss by it, online and offline; refills (sleeping, daycare, vacation) are untouched.
+- Removed upstream promotion: the "New update is available" banner, the Itch rating dialog and the Discord notice in `App.handleInGameEvents`, and the settings entries "send feedback", "rate us!", "see changelog" and "join discord" (with `show_rating_dialog`).
 - Home `02` and `furnishable/02` are painted wide with `tools/widen/`; `tools/widen/shots.js` is the Puppeteer screenshot and layout audit.

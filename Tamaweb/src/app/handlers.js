@@ -307,27 +307,6 @@ App.handlers = {
         };
         return prompt;
     },
-    show_rating_dialog: function () {
-        return App.displayConfirm(
-            `If you're enjoying the game, please consider <b>rating it</b> on Itch. Your feedback makes a huge difference and helps us a lot!`,
-            [
-                {
-                    link: App.routes.ITCH_REVIEW,
-                    name: `rate!`,
-                    onclick: () => {
-                        App.sendAnalytics("rate_accept");
-                    },
-                },
-                {
-                    name: `cancel`,
-                    class: "back-btn",
-                    onclick: () => {
-                        App.sendAnalytics("rate_decline");
-                    },
-                },
-            ],
-        );
-    },
     show_onboarding: function () {
         const screenWrapper = document.querySelector(".screen-wrapper");
         const interval = setInterval(() => {
@@ -2150,51 +2129,6 @@ App.handlers = {
                 {
                     name: "credits",
                     onclick: () => App.handlers.open_credits(),
-                },
-                {
-                    name: `send feedback`,
-                    onclick: () => {
-                        return App.displayPrompt(
-                            `what would you like to to be added in the next update?`,
-                            [
-                                {
-                                    name: "send",
-                                    onclick: (data) => {
-                                        if (!data) return true;
-                                        App.displayPopup(
-                                            `<b>Suggestion sent!</b><br> thanks for participating!`,
-                                            4000,
-                                        );
-                                        App.sendFeedback(data);
-                                    },
-                                },
-                                {
-                                    name: "cancel",
-                                    class: "back-btn",
-                                    onclick: () => {},
-                                },
-                            ],
-                        );
-                    },
-                },
-                {
-                    name: `<b>rate us!</b>`,
-                    onclick: () => App.handlers.show_rating_dialog(),
-                },
-                {
-                    // _ignore: true,
-                    link: App.routes.BLOG,
-                    name: `<b>see changelog</b>`,
-                    onclick: () => {
-                        App.sendAnalytics("go_to_blog");
-                        return true;
-                    },
-                },
-                {
-                    // _ignore: true,
-                    link: App.routes.DISCORD,
-                    name: '<b>join <span style="color:#7289da;text-shadow:none;">discord</span></b>',
-                    onclick: () => true,
                 },
                 { type: "separator" },
                 {

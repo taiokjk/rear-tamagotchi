@@ -85,6 +85,19 @@
     }
     const drawCentered = (ctx, text, cx, y, color, k = 1) => drawText(ctx, text, Math.round(cx - textWidth(text, k) / 2), y, color, k);
 
+    // The 3x5 font at 5x8: strokes 2 px, gaps 1 px. One step below the doubled font, for the calendar's day.
+    const MID_X = [0, 2, 3], MID_W = [2, 1, 2], MID_Y = [0, 2, 3, 5, 6], MID_H = [2, 1, 2, 1, 2];
+    function drawMidCentered(ctx, text, cx, y, color) {
+        const f = fontFor(color);
+        const t = String(text).toUpperCase();
+        let x = Math.round(cx - (t.length * 6 - 1) / 2);
+        for (const ch of t) {
+            const i = FONT.indexOf(ch);
+            if (i >= 0) for (let c = 0; c < 3; c++) for (let r = 0; r < 5; r++) ctx.drawImage(f, i * 3 + c, r, 1, 1, x + MID_X[c], y + MID_Y[r], MID_W[c], MID_H[r]);
+            x += 6;
+        }
+    }
+
     function line(ctx, x0, y0, x1, y1, color) {
         ctx.fillStyle = color;
         const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
@@ -148,7 +161,7 @@
             x.drawImage(IMG.calendar, 0, 0);
             const t = M.calendarText(date);
             drawCentered(x, t.month, 7.5, 2, WHITE);
-            drawCentered(x, t.day, 8, 10, INK, 2);
+            drawMidCentered(x, t.day, 8, 10, INK);
             drawCentered(x, t.weekday, 7.5, 20, RED);
             return c;
         },

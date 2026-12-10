@@ -2014,65 +2014,6 @@ const App = {
         //     ])
         // })) return;
 
-        if (
-            addEvent(
-                `update_31_notice`,
-                () => {
-                    App.displayList([
-                        {
-                            name: `New update is available!<b> <div><small>${VERSION}</small></div> ${App.getBadge("new!")}`,
-                            type: "text",
-                            solid: true,
-                            bold: true,
-                        },
-                        {
-                            name: `
-                        <img class="update-banner" src="resources/img/ui/update_banner.png"></img>
-                        <br>
-                        <div>
-                            Check out the new:
-                            <ul style="margin: 6px 0px 6px -22px;" class="bold">
-                                <li>Fishing mechanic</li>
-                                <li>Aquarium</li>
-                                <li>Cooking overhaul</li>
-                                <li>Improvements and bugfixes</li>
-                            </ul>
-                            and more!
-                        </div>
-                    `,
-                            type: "text",
-                        },
-                        /* {
-                    name: `
-                        <div>
-                        Check out the new <b>Personality Traits</b>, <b>Dig Treasure Activity</b>, <b>Leaves Mini-game</b>, <b>Move Out Interactions</b> and a lot more!
-                        </div>
-                    `,
-                    type: 'text',
-                }, */
-                        {
-                            link: `${App.routes.BLOG}/latest`,
-                            name: "see whats new",
-                            class: "solid primary",
-                            onclick: () => {
-                                App.sendAnalytics("go_to_blog_whats_new");
-                            },
-                        },
-                    ]);
-                },
-                false,
-            )
-        )
-            return;
-
-        if (
-            addEvent("itch_rating_dialog", () => {
-                App.handlers.show_rating_dialog();
-                App.sendAnalytics("rating_auto_shown");
-            })
-        )
-            return;
-
         // if(addEvent(`smallchange_01_notice`, () => {
         //     App.displayConfirm('The <b>Stay with parents</b> option is now moved to the <i class="fa-solid fa-house-chimney-user"></i> care menu', [
         //         {
@@ -2105,37 +2046,6 @@ const App = {
                 }
             ]);
         })) return;  */
-
-        if (
-            addEvent(`discord_server_02_notice`, () => {
-                App.displayConfirm(
-                    `<b>We have a Discord server!</b><br>Join us for early sneak peeks at upcoming features, interact with our community, and more!`,
-                    [
-                        {
-                            link: App.routes.DISCORD,
-                            name: "join (+$200)",
-                            onclick: () => {
-                                App.pet.stats.gold += 200;
-                                App.sendAnalytics("discord_02_notice_accept");
-                                return false;
-                            },
-                        },
-                        {
-                            name: "cancel",
-                            class: "back-btn",
-                            onclick: () => {
-                                App.displayPopup(
-                                    "You can join the server through <b>Settings > Join Discord</b> if you ever change your mind",
-                                    5000,
-                                );
-                            },
-                        },
-                    ],
-                );
-                App.sendAnalytics("discord_02_notice_shown");
-            })
-        )
-            return;
     },
     setScene(scene, noPositionChange, onLoadArg) {
         App.currentSceneObject?.removeObject();
