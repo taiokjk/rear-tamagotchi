@@ -53,8 +53,8 @@ window.PhoneWorld = window.PhoneWorld || {};
         return el;
     }
 
-    // Device px per CSS px. boot.js zooms the page out so this is 1 on the phone, but
-    // devicePixelRatio still reports the panel's ~2.8 there; the visual viewport's scale is what undoes it.
+    // Device px per CSS px. boot.js zooms the page so this is REAR_UI_SCALE on the phone, but
+    // devicePixelRatio still reports the panel's ~2.8 there; the visual viewport's scale corrects it.
     function pxRatio() {
         const vv = window.visualViewport;
         const s = vv && vv.scale > 0 ? vv.scale : 1;

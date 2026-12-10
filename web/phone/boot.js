@@ -5,18 +5,21 @@ window.rudderanalytics = { track() {}, page() {}, identify() {}, load() {} };
 // (Tamaweb's online pet features, kept as gameplay). Mirrored by the WebView in Task 5.
 window.REAR_FETCH_ALLOWLIST = ['https://script.google.com'];
 
-// One CSS px = one rear-display px, as in the desktop Chrome harness. Every hand-sized px in
-// Tamaweb's and rear.css's menus was tuned at that ratio; at the WebView's native ~2.8 they
-// render ~2.8x too big. Mobile viewports honour this meta (desktop Chrome ignores it).
+// One CSS px = UI_SCALE rear-display px. Tamaweb's and rear.css's menus were tuned in the desktop
+// Chrome harness at 1 CSS px per rear px; at the WebView's native ~2.8 they render ~2.8x too big,
+// at 1 they read too small on the phone. The game canvas is unaffected: geometry.js sizes it in
+// device px via PhoneWorld.pxRatio(). Mobile viewports honour this meta (desktop Chrome ignores it).
+window.REAR_UI_SCALE = 1.5;
 (() => {
     const dpr = window.devicePixelRatio || 1;
     if (dpr === 1) return;
+    const ui = window.REAR_UI_SCALE;
     let w = 0;
     try {
         const g = window.AndroidPhone && typeof window.AndroidPhone.geometry === 'function' && JSON.parse(window.AndroidPhone.geometry());
-        if (g && g.widthPx > 0) w = g.widthPx;
+        if (g && g.widthPx > 0) w = Math.round(g.widthPx / ui);
     } catch (e) { /* fall back to scale only */ }
-    const s = 1 / dpr;
+    const s = ui / dpr;
     let meta = document.querySelector('meta[name="viewport"]');
     if (!meta) {
         meta = document.createElement('meta');
