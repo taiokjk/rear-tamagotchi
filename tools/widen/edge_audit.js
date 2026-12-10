@@ -133,6 +133,16 @@ const SCAN = () => {
     if (L < playLeft - 1) why.push('lens ' + Math.round(L));
     if (R > right + 1) why.push('right ' + Math.round(R));
     if (T >= bottom) why.push('bottom-band ' + Math.round(T));
+    // Rounded corner / bevel: flag a control when over a quarter of it lies in the top-right corner square.
+    const inset = PhoneWorld.cornerInset(g);
+    const cw = Math.max(0, R - Math.max(L, right - inset)), ch = Math.max(0, Math.min(B, inset) - T);
+    if (cw * ch > 0.25 * (R - L) * (B - T)) why.push('corner ' + Math.round(R) + ',' + Math.round(T));
+    // A lone icon control smaller than a fingertip; not icons inside a bigger tappable, and not text rows.
+    let inTappable = false;
+    for (let a2 = e.parentElement; a2 && a2 !== wrap; a2 = a2.parentElement) {
+      if (a2.matches(SEL) || typeof a2.onclick === 'function') { inTappable = true; break; }
+    }
+    if (!inTappable && (R - L < 44 || B - T < 44) && !(e.textContent || '').trim()) why.push('small ' + Math.round(R - L) + 'x' + Math.round(B - T));
     if (!why.length) continue;
     const label = (e.textContent || e.className || e.tagName).toString().trim().replace(/\s+/g, ' ').slice(0, 24);
     bad.push(`${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} "${label}" [${why.join(', ')}]`);

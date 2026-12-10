@@ -27,6 +27,12 @@ window.PhoneWorld = window.PhoneWorld || {};
         return { left: canvasLeft(g, scale) + PLAY_X * scale, width: PLAY_W * scale };
     }
 
+    // Device px from the display's top and right edges that a corner control keeps clear of.
+    function cornerInset(g) {
+        const r = Math.max(g.cornerPx || 0, 90);
+        return Math.round(r * 0.3 + 18);
+    }
+
     function readGeometry() {
         try {
             if (window.AndroidPhone && typeof window.AndroidPhone.geometry === 'function') {
@@ -79,6 +85,12 @@ window.PhoneWorld = window.PhoneWorld || {};
         style.setProperty('--rear-play-left', css(play.left));
         style.setProperty('--rear-play-width', css(play.width));
         style.setProperty('--rear-bottom-blocked', css(g.bottomBlockedPx));
+        // Controls near the top-right corner sit inside the panel's rounded corner and the case's
+        // bevel. The reported radius is a floor (the bevel hides more), so it is never taken below
+        // 90 px. These are offsets from the game screen's top and right edges.
+        const inset = cornerInset(g);
+        style.setProperty('--rear-safe-top', css(Math.max(0, inset - Math.floor((g.heightPx - ART_H * scale) / 2))));
+        style.setProperty('--rear-safe-right', css(Math.max(0, inset - (g.widthPx - canvasLeft(g, scale) - ART_W * scale))));
         ensure('phone-backdrop', 'canvas');
         ensure('phone-carousel', 'div');
         PhoneWorld.geometry = g;
@@ -87,9 +99,10 @@ window.PhoneWorld = window.PhoneWorld || {};
     }
 
     PhoneWorld.pxRatio = pxRatio;
+    PhoneWorld.cornerInset = cornerInset;
     PhoneWorld.scaleFor = scaleFor;
     PhoneWorld.canvasLeft = canvasLeft;
     PhoneWorld.layout = layout;
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, playRect, canvasLeft, FALLBACK };
+    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, playRect, canvasLeft, cornerInset, FALLBACK };
 })();

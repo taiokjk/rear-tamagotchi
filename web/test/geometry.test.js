@@ -1,7 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert');
 globalThis.window = globalThis;
-const { scaleFor, playRect, canvasLeft, FALLBACK } = require('../phone/geometry.js');
+const { scaleFor, playRect, canvasLeft, cornerInset, FALLBACK } = require('../phone/geometry.js');
+
+test('corner controls keep clear of at least a 90 px rounded corner', () => {
+    assert.strictEqual(cornerInset({ cornerPx: 0 }), 45);
+    assert.strictEqual(cornerInset({ cornerPx: 200 }), 78);
+});
 
 test('play area on the 976x596 display is x 308, 666 wide', () => {
     assert.deepStrictEqual(playRect(FALLBACK, 6), { left: 308, width: 666 });

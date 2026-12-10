@@ -644,3 +644,97 @@ body { position: relative; }
     image-rendering: pixelated;
 }
 /* ===== end other menus ===== */
+
+/* ===== corner controls and place titles =====
+   The top-right corner of the game screen is under the panel's rounded corner and the case bevel
+   (--rear-safe-top / --rear-safe-right, from geometry.js). Controls Tamaweb pins there at 0,0 are
+   moved inside it and made finger-sized round buttons (52 CSS px; 78 device px at the default 1.5x). */
+:root {
+    --rear-safe-top: 0px;
+    --rear-safe-right: 0px;
+    --corner-btn: 52px;
+    /* From the play zone's right edge to the game screen's (1 art px). */
+    --play-right-gap: calc(var(--rear-left) + var(--rear-game) - var(--rear-play-left) - var(--rear-play-width));
+}
+
+/* Go out (and every place picker with ‹ › arrows): the place name and its #number. */
+.screen-wrapper .directional-control__activity-name {
+    font-size: 26px;
+    line-height: 1.1;
+    padding-top: 4px;
+}
+.screen-wrapper .directional-control__activity-name #activity-number {
+    font-size: 18px;
+    margin-top: 2px;
+}
+/* The list (hamburger) button that jumps straight to a place. Positioned against the picker display
+   (play zone, top of the game screen) rather than the title it sits in. */
+.screen-wrapper > .display > .flex.justify-center:has(.directional-control__activity-name),
+.screen-wrapper .directional-control__activity-name,
+.screen-wrapper .directional-control__activity-name > .flex-dir-col {
+    position: static !important;
+}
+.screen-wrapper .directional-control__activity-name #list {
+    position: absolute !important;
+    top: var(--rear-safe-top) !important;
+    right: max(0px, calc(var(--rear-safe-right) - var(--play-right-gap))) !important;
+    width: var(--corner-btn);
+    height: var(--corner-btn);
+    padding: 0 !important;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 100%;
+    background: var(--prim-clr-b-bg);
+    border: 2px solid var(--prim-clr-b-border);
+    border-bottom-width: 4px;
+    color: var(--prim-clr-b-text);
+    text-shadow: none;
+    font-size: 24px;
+    z-index: 5;
+}
+.screen-wrapper .directional-control__activity-name #list i { color: var(--prim-clr-b-text); }
+
+/* Exit buttons Tamaweb pins at right:0 top:0 (picture puzzle, fishing). */
+.screen-wrapper > button.mini-game-ui[style*="right: 0"][style*="top: 0"] {
+    top: var(--rear-safe-top) !important;
+    right: var(--rear-safe-right) !important;
+    width: var(--corner-btn);
+    height: var(--corner-btn);
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 100%;
+    background: var(--prim-clr-b-bg);
+    border: 2px solid var(--prim-clr-b-border);
+    border-bottom-width: 4px;
+    color: var(--prim-clr-b-text);
+    font-size: 24px;
+    z-index: 5;
+}
+
+/* The inner garden's paw button (top right) and the back garden's seedling (top left of the play zone). */
+.screen-wrapper > div:not([class]) > div[style*="top: 4px; right: 4px"] {
+    top: var(--rear-safe-top) !important;
+    right: max(4px, calc(var(--rear-safe-right) - var(--play-right-gap))) !important;
+}
+.screen-wrapper .slide-action#backyard,
+.screen-wrapper .slide-action#garden {
+    width: var(--corner-btn);
+    height: var(--corner-btn);
+    font-size: 22px;
+}
+
+/* Mini-game timers and scores along the top: larger, and kept below the corner. */
+.screen-wrapper .mini-game-ui {
+    font-size: 20px;
+}
+
+/* The newspaper's close cross. */
+.screen-wrapper > .generic-empty-container.news-panel > i.news-close {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 22px;
+}
