@@ -211,32 +211,20 @@ class MainActivity : Activity() {
             Button(this).apply {
                 this.text = "Show on back"
                 isEnabled = shizuku.ready
-                setOnClickListener {
-                    update { it.copy(showOnBack = true) }
-                    PetService.start(applicationContext)
-                    WeatherPoll.nudge()
-                }
-            },
-        )
-
-        content.addView(
-            Button(this).apply {
-                this.text = "Remove from back"
-                setOnClickListener { removeFromBack(restoreXiaomi = false) }
+                setOnClickListener { showOnBack() }
             },
         )
 
         content.addView(
             Button(this).apply {
                 this.text = "Restore original rear display"
-                isEnabled = shizuku.ready
-                setOnClickListener { removeFromBack(restoreXiaomi = true) }
+                setOnClickListener { restoreOriginal() }
             },
         )
         content.addView(
             text(
-                "Takes the pet off and brings back Xiaomi's own rear-screen app. " +
-                    "Tap \"Show on back\" to return to the pet.",
+                "Takes the pet off the back and keeps it off, and brings back Xiaomi's own " +
+                    "rear-screen app. \"Show on back\" puts the pet back.",
                 13f, colour = Color.GRAY,
             ),
         )
@@ -253,28 +241,44 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Takes the pet off the rear and keeps it off: the service (and its watchdog) is stopped, the
-     * shell's keep-alive is told to stand down, and boot no longer brings it back. With
-     * [restoreXiaomi], HyperOS's own rear-screen app is also brought back.
+     * Puts the pet on the rear. Xiaomi's rear-screen app takes the display back while it runs, so
+     * if "Restore original rear display" brought it back, it is moved out of the way again first.
      */
-    private fun removeFromBack(restoreXiaomi: Boolean) {
+    private fun showOnBack() {
+        update { it.copy(showOnBack = true) }
+        thread {
+            if (Setup.xiaomiRearAppInstalled(packageManager) == true && bridge.setXiaomiRearApp(installed = false) != true) {
+                runOnUiThread { Toast.makeText(this, "Could not move Xiaomi's rear-screen app out of the way.", Toast.LENGTH_SHORT).show() }
+            }
+            PetService.start(applicationContext)
+            WeatherPoll.nudge()
+            runOnUiThread { render() }
+        }
+    }
+
+    /**
+     * Takes the pet off the rear and keeps it off (the service and its watchdog stopped, the
+     * shell's keep-alive stood down, boot no longer bringing it back), then brings HyperOS's own
+     * rear-screen app back. Without Shizuku only the first part can happen; the toast says so.
+     */
+    private fun restoreOriginal() {
         update { it.copy(showOnBack = false) }
         PetService.stop(applicationContext)
+        val reachable = shizuku.ready
         thread {
             var hidden = bridge.hideAndWait()
             // A watchdog placement already in flight when the service stopped can land after the
             // first hide (place() clears the shell's hidden flag); a second one settles it.
             Thread.sleep(HIDE_SETTLE_MS)
             hidden = bridge.hideAndWait() || hidden
-            val restored = if (restoreXiaomi) bridge.restoreXiaomiRearApp() else true
+            val restored = reachable && bridge.restoreXiaomiRearApp()
             runOnUiThread {
                 val msg = when {
-                    !restored -> "The pet is off the back, but Xiaomi's rear-screen app could not be restored."
-                    restoreXiaomi -> "Original rear display restored."
-                    hidden -> "The pet is off the back."
-                    else -> "The pet window was closed (Shizuku was not reachable to stop its keep-alive)."
+                    restored -> "Original rear display restored."
+                    hidden -> "The pet is off the back, but Xiaomi's rear-screen app could not be restored."
+                    else -> "The pet window was closed, but Shizuku was not reachable: start Shizuku and tap this again."
                 }
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 render()
             }
         }
