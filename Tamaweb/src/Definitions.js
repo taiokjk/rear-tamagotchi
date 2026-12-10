@@ -2593,7 +2593,7 @@ App.definitions = (() => {
                                     me.targetPosition.x = parent.x;
                                     me.targetPosition.y = parent.y - 40;
                                 } else {
-                                    me.targetPosition.x = random(10, 90);
+                                    me.targetPosition.x = random(PlayArea.X + 10, PlayArea.rightEdge() - 20);
                                     me.targetPosition.y = random(-10, 50);
                                 }
                                 if (!random(0, 2)) {

@@ -516,14 +516,14 @@ App.scene = {
 
             const VINE_HALF_WIDTH = 6;
             const spawnVines = (amount = 1, { ...rest } = {}) => {
-                const spacing = App.drawer.bounds.width / amount;
+                const spacing = PlayArea.WIDTH / amount;
                 for(let i = 0; i < amount; i++){
                     new Object2d({
                         parent: App.currentSceneObject,
                         img: 'resources/img/misc/underwater_vine_01.png',
                         z: App.constants.ACTIVE_PET_Z - 1.5,
                         y: pRandom.getIntBetween(0, 50),
-                        x: ((spacing * 0.5) + (i * spacing) - VINE_HALF_WIDTH) + pRandom.getIntBetween(-3, 3),
+                        x: (PlayArea.X + (spacing * 0.5) + (i * spacing) - VINE_HALF_WIDTH) + pRandom.getIntBetween(-3, 3),
                         ...rest,
 
                         waveFloat: Math.random() + i,

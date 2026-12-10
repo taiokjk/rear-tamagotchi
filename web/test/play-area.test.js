@@ -75,3 +75,28 @@ test('overlayX places 162x96 overlays at 0 and everything else at the old offset
     assert.strictEqual(P.overlayX(162, 100), 51);
     assert.strictEqual(P.overlayX(288, 96), 51);
 });
+
+test('garden grid: 4 columns of 24 wide patches, step 23, sit inside the play area', () => {
+    const step = 23, patchW = 24, cols = 4;
+    const x0 = P.centreX(step * (cols - 1) + patchW);
+    for (let c = 0; c < cols; c++) {
+        const x = x0 + step * c;
+        assert.ok(x >= P.X, 'col ' + c + ' left edge ' + x);
+        assert.ok(x + patchW <= P.rightEdge(), 'col ' + c + ' right edge');
+    }
+});
+
+test('image puzzle board (3x32) centred in the play area', () => {
+    const gx = P.centreX(96);
+    assert.ok(gx >= P.X && gx + 96 <= P.rightEdge());
+});
+
+test('Tamaweb sources use the play area for the audited minigames', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const src = (f) => fs.readFileSync(path.join(__dirname, '../../Tamaweb/src', f), 'utf8');
+    const app = src('App.js'), act = src('Activities.js');
+    assert.ok(/PlayArea\.centreX\(step \* \(maxCols - 1\) \+ patchWidth\)/.test(app));
+    assert.ok(/const GX = PlayArea\.centreX\(CELL_SIZE \* TILE_SIZE\)/.test(act));
+    assert.ok(/me\.x <= PlayArea\.X \|\| me\.x >= PlayArea\.rightEdge\(\)/.test(act));
+});

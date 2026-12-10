@@ -566,7 +566,7 @@ const App = {
             App.mouse.isInBounds =
                 x >= 0 && y >= 0 && x < canvas.width && y < canvas.height;
 
-            App.mouse.absX = x - canvas.width / 2;
+            App.mouse.absX = x - (PlayArea.X + PlayArea.WIDTH / 2);
             App.mouse.absY = y - canvas.height / 2;
 
             App.mouse.x = Math.max(0, Math.min(x, canvas.width));
@@ -2428,11 +2428,13 @@ const App = {
         }
 
         const getPlantPosition = (i) => {
-            const xOffset = 2,
-                yOffset = 40;
             const maxCols = 4;
+            const step = 23;
+            const patchWidth = 24;
+            const xOffset = PlayArea.centreX(step * (maxCols - 1) + patchWidth);
+            const yOffset = 40;
             return {
-                x: i % maxCols === 0 ? xOffset : xOffset + 23 * (i % maxCols),
+                x: xOffset + step * (i % maxCols),
                 y: yOffset + Math.floor(i / maxCols) * 20,
             };
         };

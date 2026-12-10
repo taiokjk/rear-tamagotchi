@@ -264,10 +264,10 @@ class Fish extends Object2d {
 
         this.x += 0.01 * this.currentSpeed * App.deltaTime * this.currentDirection;
 
-        if(this.x > App.drawer.bounds.width - this.spritesheet.cellSize) {
+        if(this.x > PlayArea.rightEdge() - this.spritesheet.cellSize) {
             this.currentDirection = -1;
             this.currentSpeed = Math.random() * 10;
-        } else if(this.x < 0) {
+        } else if(this.x < PlayArea.X) {
             this.currentDirection = 1;
             this.currentSpeed = Math.random() * 10;
         }

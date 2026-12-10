@@ -19,7 +19,7 @@ class Activities {
                     sprite: App.definitions.fish[fishName].sprite,
                     z: App.constants.ACTIVE_PET_Z - 2,
                     y: 5 + (i * 8),
-                    x: random(20, App.drawer.bounds.width - 20),
+                    x: random(PlayArea.X + 10, PlayArea.rightEdge() - 20),
                     parent: App.currentSceneObject,
                 })
             }
@@ -116,7 +116,7 @@ class Activities {
             castPositionY = clamp(App.mouse.y, 50, App.drawer.bounds.height);
             hookLineObject.targetPosition.y = castPositionY;
             hookLineObject.targetPosition.x = App.mouse.x;
-            hookLineObject.bendOffset = App.mouse.x > App.drawer.bounds.width / 2 ? 200 : -200;
+            hookLineObject.bendOffset = App.mouse.x > (PlayArea.X + PlayArea.WIDTH / 2) ? 200 : -200;
             generateNextCatchWindow();
             App.playAdvancedSound({
                 src: 'resources/sounds/fishing_rod_cast_01.mp3',
@@ -245,7 +245,7 @@ class Activities {
 
                 me.additionalY = -Math.sin(waveObject.waveFloat * 0.5);
                 me.rotation = clamp(hookLineObject.currentBendOffset, -30, 30);
-                me.inverted = Boolean(hookLineObject.targetPosition.x > App.drawer.bounds.width / 2);
+                me.inverted = Boolean(hookLineObject.targetPosition.x > (PlayArea.X + PlayArea.WIDTH / 2));
             }
         })
 
@@ -442,7 +442,7 @@ class Activities {
         // background fish
         for(let i = 0; i < 3; i++){
             new Fish({
-                x: random(0, App.drawer.bounds.width),
+                x: random(PlayArea.X, PlayArea.rightEdge() - 16),
                 y: 45 + (i * 16),
                 z: 2,
                 sprite: App.definitions.fish.sil.sprite,
@@ -4636,19 +4636,19 @@ class Activities {
 
             let otherPet = new Pet(App.getRandomPetDef(random(1, 2)));
                 otherPet.stopMove();
-                otherPet.x = PlayArea.WIDTH;
+                otherPet.x = PlayArea.rightEdge();
                 otherPet.y = '100%';
                 otherPet.z = 20;
                 otherPet.inverted = true;
-                otherPet.targetX = 8;
+                otherPet.targetX = PlayArea.shift96(8);
                 otherPet.parent = standObject;
                 App.pet.setState('idle_side');
                 otherPet.triggerScriptedState('moving', 4000, 0, true, () => {
                     otherPet.stopMove();
-                    otherPet.x = 8;
+                    otherPet.x = PlayArea.shift96(8);
                     App.pet.setState('eating');
                     otherPet.triggerScriptedState(currentAnimation, standDuration, 0, true, () => {
-                        otherPet.targetX = PlayArea.WIDTH;
+                        otherPet.targetX = PlayArea.rightEdge();
                         App.pet.setState('idle');
                         App.playSound('resources/sounds/task_complete.ogg', true);
                         otherPet.triggerScriptedState('moving', 5000, 0, true, () => {
@@ -6125,7 +6125,7 @@ class Activities {
             me.y = clamp(me.y, -mapHalfBounds.y + PADDING, mapHalfBounds.y - PADDING - targetBoundingBox.height);
 
             const cameraTargetCenter = {
-                x: -me.x + App.drawer.bounds.width/2 - me.spritesheet.cellSize/2,
+                x: -me.x + (PlayArea.X + PlayArea.WIDTH/2) - me.spritesheet.cellSize/2,
                 y: -me.y + App.drawer.bounds.height/2
             }
             const directionCameraMovementVector = multVector(direction, 50)
@@ -7431,7 +7431,7 @@ class Activities {
                     me.rotation += (me.velocityX * 100) % 360;
 
                     if(
-                        me.x <= 0 || me.x >= App.drawer.bounds.width - me.spritesheet.cellSize ||
+                        me.x <= PlayArea.X || me.x >= PlayArea.rightEdge() - me.spritesheet.cellSize ||
                         me.y <= 5 || me.y > App.drawer.bounds.height - me.spritesheet.cellSize
                     ) {
                         me.shouldDespawn = true;
@@ -7621,6 +7621,7 @@ class Activities {
 
         const TILE_SIZE = 3;
         const CELL_SIZE = 32;
+        const GX = PlayArea.centreX(CELL_SIZE * TILE_SIZE);
         let grid = [];
         const image = randomFromArray([
             // 'resources/img/background/house/devil_town_01.png',
@@ -7638,7 +7639,7 @@ class Activities {
 
         const parent = new Object2d({
             img: 'resources/img/misc/image_puzzle_bg.png',
-            ...App.drawer.bounds,
+            x: PlayArea.centreX(96), y: 0, width: 96, height: 96,
         });
 
         const main = new TimelineDirector(App.pet);
@@ -7734,7 +7735,7 @@ class Activities {
             return new Object2d({
                 parent,
                 img: image,
-                x: 0,
+                x: GX,
                 y: 0,
                 z: 99999,
                 spawnTime: App.time,
@@ -7784,7 +7785,7 @@ class Activities {
             x: 0, y: 0,
             spawnTime: App.time,
             onDraw: (me) => {
-                me.x = emptyPos.x * CELL_SIZE;
+                me.x = GX + emptyPos.x * CELL_SIZE;
                 me.y = emptyPos.y * CELL_SIZE;
 
                 const time = App.time - me.spawnTime;
@@ -7822,7 +7823,7 @@ class Activities {
                         cellSize: CELL_SIZE,
                         cellNumber: cellNumber,
                     },
-                    x: x * CELL_SIZE,
+                    x: GX + x * CELL_SIZE,
                     y: y * CELL_SIZE,
                     onDraw: (me) => {
                         if(!isNaN(me.targetX)) me.x = lerp(me.x, me.targetX, 0.025 * App.deltaTime);
@@ -7842,7 +7843,7 @@ class Activities {
                             return;
                         }
 
-                        tile.targetX = ex * CELL_SIZE;
+                        tile.targetX = GX + ex * CELL_SIZE;
                         tile.targetY = ey * CELL_SIZE;
 
                         grid[ey][ex] = tile;
