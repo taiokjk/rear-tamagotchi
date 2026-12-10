@@ -9,24 +9,46 @@ window.REAR_FETCH_ALLOWLIST = ['https://script.google.com'];
 // Chrome harness at 1 CSS px per rear px; at the WebView's native ~2.8 they render ~2.8x too big,
 // at 1 they read too small on the phone. The game canvas is unaffected: geometry.js sizes it in
 // device px via PhoneWorld.pxRatio(). Mobile viewports honour this meta (desktop Chrome ignores it).
-window.REAR_UI_SCALE = 1.5;
+// The size is chosen on the front screen (AndroidPhone.uiScale) and pushed live via PhoneWorld.setUiScale.
+window.PhoneWorld = window.PhoneWorld || {};
 (() => {
-    const dpr = window.devicePixelRatio || 1;
-    if (dpr === 1) return;
-    const ui = window.REAR_UI_SCALE;
-    let w = 0;
-    try {
-        const g = window.AndroidPhone && typeof window.AndroidPhone.geometry === 'function' && JSON.parse(window.AndroidPhone.geometry());
-        if (g && g.widthPx > 0) w = Math.round(g.widthPx / ui);
-    } catch (e) { /* fall back to scale only */ }
-    const s = ui / dpr;
-    let meta = document.querySelector('meta[name="viewport"]');
-    if (!meta) {
-        meta = document.createElement('meta');
-        meta.name = 'viewport';
-        document.head.appendChild(meta);
+    const MIN = 1;
+    const MAX = 2.5;
+    const DEFAULT = 1.5;
+    const clamp = (v) => (typeof v === 'number' && isFinite(v) ? Math.min(MAX, Math.max(MIN, v)) : DEFAULT);
+
+    function apply(ui) {
+        window.REAR_UI_SCALE = clamp(ui);
+        const dpr = window.devicePixelRatio || 1;
+        if (dpr === 1) return;
+        let w = 0;
+        try {
+            const g = window.AndroidPhone && typeof window.AndroidPhone.geometry === 'function' && JSON.parse(window.AndroidPhone.geometry());
+            if (g && g.widthPx > 0) w = Math.round(g.widthPx / window.REAR_UI_SCALE);
+        } catch (e) { /* fall back to scale only */ }
+        const s = window.REAR_UI_SCALE / dpr;
+        let meta = document.querySelector('meta[name="viewport"]');
+        if (!meta) {
+            meta = document.createElement('meta');
+            meta.name = 'viewport';
+            document.head.appendChild(meta);
+        }
+        meta.content = (w ? 'width=' + w + ', ' : '') + 'initial-scale=' + s + ', minimum-scale=' + s + ', maximum-scale=' + s + ', user-scalable=no';
     }
-    meta.content = (w ? 'width=' + w + ', ' : '') + 'initial-scale=' + s + ', minimum-scale=' + s + ', maximum-scale=' + s + ', user-scalable=no';
+
+    let initial = DEFAULT;
+    try {
+        if (window.AndroidPhone && typeof window.AndroidPhone.uiScale === 'function') initial = Number(window.AndroidPhone.uiScale());
+    } catch (e) { /* keep the default */ }
+    apply(initial);
+
+    // The viewport settles a frame or two after the meta changes; lay out again once it has.
+    PhoneWorld.setUiScale = (ui) => {
+        apply(ui);
+        const relayout = () => { if (PhoneWorld.layout) PhoneWorld.layout(); };
+        requestAnimationFrame(() => requestAnimationFrame(relayout));
+        setTimeout(relayout, 300);
+    };
 })();
 
 (() => {

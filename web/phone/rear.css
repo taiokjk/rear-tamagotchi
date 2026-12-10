@@ -331,10 +331,11 @@ body { position: relative; }
    Compact panel of labelled tiles instead of a full-screen grid, so the room and pet stay visible.
    Colours come from Tamaweb theme variables; only grids whose items carry a label get this. */
 .screen-wrapper > .generic-grid-container.labelled-grid {
-    --mm-tile-w: 92px;
-    --mm-tile-h: 80px;
     --mm-gap: 8px;
     --mm-pad: 10px;
+    /* Narrower tiles when a large front-screen UI size would push the grid under the lenses. */
+    --mm-tile-w: min(92px, calc((var(--rear-play-width) - 8px - 2 * var(--mm-gap) - 2 * var(--mm-pad) - 4px) / 3));
+    --mm-tile-h: 80px;
     --mm-panel-w: calc(3 * var(--mm-tile-w) + 2 * var(--mm-gap) + 2 * var(--mm-pad) + 4px);
     left: calc(var(--rear-play-left) - var(--rear-left) + (var(--rear-play-width) - var(--mm-panel-w)) / 2);
     top: 6px;
@@ -437,9 +438,11 @@ body { position: relative; }
 .screen-wrapper > .generic-slider-container,
 .screen-wrapper > .generic-empty-container.letter,
 .screen-wrapper > .generic-empty-container.news-panel {
-    left: calc(var(--rear-play-left) - var(--rear-left) + (var(--rear-play-width) - var(--rp-w)) / 2);
+    /* Never wider than the play zone, so a large front-screen UI size cannot reach under the lenses. */
+    --rp-fit: min(var(--rp-w), calc(var(--rear-play-width) - 8px));
+    left: calc(var(--rear-play-left) - var(--rear-left) + (var(--rear-play-width) - var(--rp-fit)) / 2);
     top: 6px;
-    width: var(--rp-w);
+    width: var(--rp-fit);
     height: auto !important;
     max-height: var(--rp-max-h) !important;
     box-sizing: border-box;

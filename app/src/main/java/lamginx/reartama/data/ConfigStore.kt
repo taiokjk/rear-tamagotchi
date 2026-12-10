@@ -16,6 +16,18 @@ object ConfigStore {
         return runCatching { json.decodeFromString<PetConfig>(raw) }.getOrDefault(PetConfig())
     }
 
+    /**
+     * For the `:rear` process. SharedPreferences caches per process, so a value the front app saved
+     * after this process first read the file would otherwise never be seen; MULTI_PROCESS rereads a
+     * changed file.
+     */
+    @Suppress("DEPRECATION")
+    fun loadFromOtherProcess(context: Context): PetConfig {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_MULTI_PROCESS).getString(KEY, null)
+            ?: return PetConfig()
+        return runCatching { json.decodeFromString<PetConfig>(raw) }.getOrDefault(PetConfig())
+    }
+
     fun save(context: Context, config: PetConfig) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, json.encodeToString(config)).apply()

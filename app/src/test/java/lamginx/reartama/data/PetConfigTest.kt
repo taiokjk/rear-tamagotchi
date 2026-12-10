@@ -30,5 +30,14 @@ class PetConfigTest {
             .decodeFromString<PetConfig>("""{"weatherCity":"Leeds","temperatureUnit":"F","rearBrightness":120}""")
         assertEquals("Leeds", config.weatherCity)
         assertNull(config.lastFixLat); assertNull(config.lastFixLon)
+        assertEquals(PetConfig.UI_SCALE_DEFAULT, config.rearUiScale)
+    }
+
+    @Test fun `ui scale round trips and is clamped`() {
+        val config = PetConfig(rearUiScale = 1.8f)
+        assertEquals(config, Json.decodeFromString<PetConfig>(Json.encodeToString(config)))
+        assertEquals(1.0f, PetConfig.clampUiScale(0.2f))
+        assertEquals(2.5f, PetConfig.clampUiScale(9f))
+        assertEquals(PetConfig.UI_SCALE_DEFAULT, PetConfig.clampUiScale(Float.NaN))
     }
 }

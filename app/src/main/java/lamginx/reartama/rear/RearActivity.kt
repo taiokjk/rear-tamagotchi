@@ -23,6 +23,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import kotlinx.serialization.json.JsonPrimitive
 import lamginx.reartama.Panel
+import lamginx.reartama.data.PetConfig
 import lamginx.reartama.service.TextEntry
 
 /**
@@ -66,6 +67,10 @@ class RearActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 ACTION_FINISH -> finish()
+                ACTION_UI_SCALE -> {
+                    val ui = PetConfig.clampUiScale(intent.getFloatExtra(EXTRA_UI_SCALE, PetConfig.UI_SCALE_DEFAULT))
+                    web?.push("setUiScale($ui)")
+                }
                 ACTION_WEATHER -> {
                     latestWeatherJson = intent.getStringExtra(EXTRA_WEATHER_JSON)
                     phoneState.setWeather(latestWeatherJson, intent.getStringExtra(EXTRA_UNIT))
@@ -148,7 +153,7 @@ class RearActivity : Activity() {
         registerReceiver(
             receiver,
             IntentFilter().apply {
-                addAction(ACTION_FINISH); addAction(ACTION_WEATHER)
+                addAction(ACTION_FINISH); addAction(ACTION_WEATHER); addAction(ACTION_UI_SCALE)
                 addAction(ACTION_NOTIFICATION); addAction(ACTION_NOTIFICATION_REMOVED); addAction(ACTION_NOTIFICATIONS_ACTIVE)
                 addAction(ACTION_TEXT_RESULT)
             },
@@ -448,6 +453,10 @@ class RearActivity : Activity() {
 
         /** Window to relay: dismiss the notice with this key. */
         const val ACTION_DISMISS_NOTIFICATION = "lamginx.reartama.DISMISS_NOTIFICATION"
+
+        /** Front app to window: the menu size changed, extra [EXTRA_UI_SCALE] (a Float). Package-scoped. */
+        const val ACTION_UI_SCALE = "lamginx.reartama.UI_SCALE"
+        const val EXTRA_UI_SCALE = "ui_scale"
 
         const val EXTRA_JSON = "json"
         const val EXTRA_NOTIFICATION_KEY = "key"

@@ -28,10 +28,12 @@ import lamginx.reartama.BuildConfig
 import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.PetConfig
 import lamginx.reartama.data.TemperatureUnit
+import lamginx.reartama.rear.RearActivity
 import lamginx.reartama.rear.ShizukuBridge
 import lamginx.reartama.service.PetService
 import lamginx.reartama.service.WeatherPoll
 import kotlin.concurrent.thread
+import kotlin.math.roundToInt
 
 /** The front-screen setup app: permission rows, then the few choices the pet needs. */
 class MainActivity : Activity() {
@@ -175,6 +177,31 @@ class MainActivity : Activity() {
                         val level = (bar?.progress ?: return) + 1
                         update { it.copy(rearBrightness = level) }
                         thread { bridge.setRearBrightness(level) }
+                    }
+                })
+            },
+        )
+
+        val steps = ((PetConfig.UI_SCALE_MAX - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()
+        val scaleAt = { p: Int -> ((PetConfig.UI_SCALE_MIN + p * PetConfig.UI_SCALE_STEP) * 10).roundToInt() / 10f }
+        val uiLabel = text("", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) }
+        val showUi = { v: Float -> uiLabel.text = "Rear menu size: ${"%.1f".format(v)}\u00D7" }
+        showUi(PetConfig.clampUiScale(config.rearUiScale))
+        content.addView(uiLabel)
+        content.addView(text("How big menus and popups are on the back. The room and pet keep their size.", 13f, colour = Color.GRAY))
+        content.addView(
+            SeekBar(this).apply {
+                max = steps
+                progress = ((PetConfig.clampUiScale(config.rearUiScale) - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = showUi(scaleAt(value))
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) {
+                        val ui = scaleAt(bar?.progress ?: return)
+                        update { it.copy(rearUiScale = ui) }
+                        sendBroadcast(
+                            Intent(RearActivity.ACTION_UI_SCALE).setPackage(packageName).putExtra(RearActivity.EXTRA_UI_SCALE, ui),
+                        )
                     }
                 })
             },
