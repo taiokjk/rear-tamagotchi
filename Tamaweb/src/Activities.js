@@ -2543,7 +2543,7 @@ class Activities {
         mallNpc.triggerScriptedState('cheering', App.INF, false, true);
 
         App.pet.triggerScriptedState('moving', 3000, null, true, () => {
-            App.setScene(App.scene.home);
+            App.setScene(App.scene.mallInterior);
             App.handlers.open_mall_activity_list();
             App.toggleGameplayControls(true);
             mallNpc.removeObject();
@@ -2552,7 +2552,7 @@ class Activities {
     static async goToActivities({
         activities,
         floorImage = 'resources/img/background/outside/activities_base_01.png',
-        scene = App.scene.emptyOutside,
+        scene = App.scene.placeBrowser,
         decorators,
         id,
     } = {}){
@@ -3075,7 +3075,6 @@ class Activities {
                 App.pet.triggerScriptedState('shocked', maxWaitTime, null, true, () => {
                     App.pet.playCheeringAnimation(() => {
                         petsToReveal?.forEach(p => p?.removeObject());
-                        App.setScene(App.scene.home);
                         App.toggleGameplayControls(true);
                         App.handlers.open_fortune_teller();
                     });
@@ -5725,7 +5724,7 @@ class Activities {
         App.pet.targetX = PlayArea.X;
 
         App.pet.triggerScriptedState('moving', 3000, null, true, () => {
-            App.setScene(App.scene.home);
+            App.setScene(App.scene.walkway);
             App.handlers.open_mall_activity_list();
             App.toggleGameplayControls(true);
         });
@@ -5757,7 +5756,7 @@ class Activities {
         })
 
         App.pet.triggerScriptedState('moving', 2500, null, true, () => {
-            App.setScene(App.scene.home);
+            App.setScene(App.scene.arcade);
             App.handlers.open_game_list();
             App.toggleGameplayControls(true);
 
@@ -5789,7 +5788,7 @@ class Activities {
         })
 
         App.pet.triggerScriptedState('moving', 2500, null, true, () => {
-            App.setScene(App.scene.home);
+            App.setScene(App.scene.market);
             App.handlers.open_market_menu();
             App.toggleGameplayControls(true);
 
@@ -7051,7 +7050,7 @@ class Activities {
                 App.pet.playCheeringAnimation(() => {
                     App.displayPopup(`${App.petDefinition.name} won $${winningGold}`);
                     App.toggleGameplayControls(true);
-                    App.setScene(App.scene.home);
+                    App.setScene(App.scene.arcade);
                     App.handlers.open_game_list();
                 });
             } else {
@@ -7059,7 +7058,7 @@ class Activities {
                     App.displayPopup(`${App.petDefinition.name} lost!`);
                     App.pet.stats.current_fun -= 15;
                     App.toggleGameplayControls(true);
-                    App.setScene(App.scene.home);
+                    App.setScene(App.scene.arcade);
                     App.handlers.open_game_list();
                 });
             }
@@ -8712,7 +8711,7 @@ class Activities {
         petMain.release();
         petClerk.remove();
 
-        App.setScene(App.scene.home);
+        App.setScene(App.scene.classroom);
         App.toggleGameplayControls(true);
         UI.clearLastClicked();
         messageBubble.close();
@@ -8782,7 +8781,7 @@ class Activities {
         petMain.release();
         petClerk.remove();
 
-        App.setScene(App.scene.home);
+        App.setScene(shouldOpenGameList ? App.scene.arcade : App.scene.home);
         App.toggleGameplayControls(true);
         UI.clearLastClicked();
         messageBubble.close();

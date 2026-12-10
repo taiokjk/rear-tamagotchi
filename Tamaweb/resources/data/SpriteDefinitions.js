@@ -134,6 +134,7 @@ const SPRITES = [
 "background/outside/skatepark_01.png",
 "background/outside/stand_01.png",
 "background/outside/transparent.png",
+"background/outside/transparent_wide.png",
 "background/outside/vacation_sea_l_01.png",
 "background/outside/vacation_sea_l_02.png",
 "background/outside/vacation_sea_l_03.png",

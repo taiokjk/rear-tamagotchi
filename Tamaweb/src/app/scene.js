@@ -380,6 +380,10 @@ App.scene = {
     emptyOutside: new Scene({
         image: "resources/img/background/outside/transparent.png",
     }),
+    // fully transparent 162x96 so the sky spans the whole display behind the place browser
+    placeBrowser: new Scene({
+        image: "resources/img/background/outside/transparent_wide.png",
+    }),
     genericOutside: new Scene({
         image: "resources/img/background/outside/activities_base_01.png",
     }),
