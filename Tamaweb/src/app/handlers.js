@@ -476,7 +476,7 @@ App.handlers = {
                 </div>
             `;
 
-        const container = App.displayEmpty("bg-white flex flex-dir-col");
+        const container = App.displayEmpty("bg-white flex flex-dir-col news-panel");
         container.style = `background: repeating-linear-gradient(0deg, white 0px, white 11px, rgb(201, 201, 201) 10px, white 12px) local; backdrop-filter: blur(100px)`;
         container.innerHTML = `
             <img class="width-full" src="resources/img/misc/newspaper_header_01.png"></img>

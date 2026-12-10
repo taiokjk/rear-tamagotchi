@@ -406,3 +406,206 @@ body { position: relative; }
     background: var(--prim-clr-a);
 }
 /* ===== end main menu ===== */
+
+/* ===== other menus (compact panels) =====
+   Lists, sliders, confirms, prompts, popups and letters are sized to their content and centred in the
+   play zone at the top, like the main menu, so the room and pet stay visible. They share the main menu's
+   panel look (theme variables, border, drop shadow). The play zone starts at --rear-play-left; the panel
+   width is a variable so a menu can ask for more room. */
+.screen-wrapper {
+    --rp-w: 420px;
+    --rp-max-h: min(396px, calc(var(--rear-usable) - 10px));
+}
+
+.screen-wrapper > .generic-list-container:not(.generic-grid-container),
+.screen-wrapper > .generic-slider-container,
+.screen-wrapper > .generic-empty-container.letter,
+.screen-wrapper > .generic-empty-container.news-panel {
+    left: calc(var(--rear-play-left) - var(--rear-left) + (var(--rear-play-width) - var(--rp-w)) / 2);
+    top: 6px;
+    width: var(--rp-w);
+    height: auto !important;
+    max-height: var(--rp-max-h) !important;
+    box-sizing: border-box;
+    border: 2px solid var(--prim-clr-b-border);
+    border-bottom-width: 4px;
+    border-radius: 14px;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18), 0 0 0 3px rgba(255, 255, 255, 0.35);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) {
+    background: var(--container-background);
+    padding: 8px;
+    gap: 2px;
+}
+
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) .generic-btn,
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) .list-item {
+    min-height: 48px;
+    margin-top: 0;
+}
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) .generic-btn + .generic-btn,
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) .generic-btn + .in-list-container,
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) .in-list-container + .generic-btn {
+    margin-top: 4px;
+}
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) .generic-btn:not(.sticky-top) {
+    width: 100%;
+    box-sizing: border-box;
+}
+.screen-wrapper .generic-btn.stylized.back-btn,
+.screen-wrapper .generic-btn.primary.solid {
+    border-radius: 10px;
+}
+
+.screen-wrapper > .generic-list-container .generic-btn.sticky-top {
+    top: -8px;
+    margin: 0 0 6px;
+    min-height: 48px;
+    width: 100%;
+    box-sizing: border-box;
+    z-index: 3;
+}
+
+.screen-wrapper > .generic-list-container .list-text,
+.screen-wrapper > .generic-list-container p {
+    margin: 4px 0;
+    font-size: 16px;
+}
+
+/* Sliders: item card with the arrows beside it, accept/back directly below. */
+.screen-wrapper > .generic-slider-container {
+    --rp-w: 480px;
+    background: var(--container-background);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow-y: auto;
+    padding: 10px;
+    z-index: 2;
+}
+.screen-wrapper > .generic-slider-container:has(.top-slot) {
+    padding-top: 44px;
+}
+.screen-wrapper > .generic-slider-container .main-container {
+    height: auto;
+    flex-grow: 0;
+    gap: 8px;
+    justify-content: center;
+    position: relative;
+}
+.screen-wrapper > .generic-slider-container .content {
+    flex: 1;
+    min-width: 0;
+    padding: 12px 8px;
+    box-sizing: border-box;
+    font-size: 18px;
+    overflow: visible;
+    overflow-wrap: anywhere;
+}
+.screen-wrapper > .generic-slider-container .actions-container {
+    width: 100%;
+    gap: 8px;
+    padding: 10px 0 0;
+    align-items: stretch;
+}
+.screen-wrapper > .generic-slider-container .actions-container .generic-btn {
+    flex: 1;
+    min-height: 48px;
+    justify-content: center;
+    margin: 0;
+    border-radius: 10px;
+}
+.screen-wrapper > .generic-slider-container .actions-container #cancel-btn {
+    flex: 0 0 72px;
+}
+.screen-wrapper > .generic-slider-container .top-slot {
+    top: -40px;
+    min-height: 32px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    font-size: 15px;
+}
+.screen-wrapper > .generic-slider-container .top-slot.right {
+    right: 0;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+}
+.screen-wrapper > .generic-slider-container .top-slot.left { left: 0; }
+
+/* Confirms, prompts and popups: a short dialog panel a little lower than the lists. */
+.screen-wrapper > .generic-list-container.confirm,
+.screen-wrapper > .generic-list-container.prompt,
+.screen-wrapper > .generic-list-container.popup {
+    --rp-w: 440px;
+    top: 40px;
+    background: var(--container-background) !important;
+    justify-content: flex-start;
+}
+.screen-wrapper > .generic-list-container.confirm > .flex-center,
+.screen-wrapper > .generic-list-container.prompt > .flex-center,
+.screen-wrapper > .generic-list-container.popup > .flex-center {
+    flex: none;
+    height: auto;
+    justify-content: center;
+    text-align: center;
+}
+.screen-wrapper > .generic-list-container.confirm .surface-stylized,
+.screen-wrapper > .generic-list-container.prompt .surface-stylized,
+.screen-wrapper > .generic-list-container.popup .surface-stylized {
+    font-size: 18px;
+    line-height: 1.3;
+}
+.screen-wrapper > .generic-list-container .buttons-container {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.screen-wrapper > .generic-list-container .buttons-container .generic-btn {
+    flex: 1 1 120px;
+    justify-content: center;
+    width: auto;
+    margin: 0;
+    border-radius: 10px;
+}
+.screen-wrapper > .generic-list-container.prompt input {
+    width: 100%;
+    margin-top: 10px;
+    padding: 0 10px;
+}
+
+/* Letters and newspapers. */
+.screen-wrapper > .generic-empty-container.letter,
+.screen-wrapper > .generic-empty-container.news-panel {
+    --rp-w: 520px;
+    top: 20px;
+    padding: 6px;
+    background: var(--container-background);
+}
+.screen-wrapper > .generic-empty-container.letter > div { margin: 0; }
+.screen-wrapper > .generic-empty-container.news-panel {
+    background: white;
+    color: black;
+}
+.screen-wrapper > .generic-empty-container .back-btn,
+.screen-wrapper > .generic-empty-container .news-close.generic-btn {
+    min-height: 48px;
+    margin: 6px 0 0 !important;
+    flex: none !important;
+    justify-content: center;
+    border-radius: 10px;
+}
+.screen-wrapper > .generic-empty-container.news-panel > img {
+    width: auto;
+    height: 90px;
+    margin: 0 auto;
+    object-fit: contain;
+    image-rendering: pixelated;
+}
+/* ===== end other menus ===== */
