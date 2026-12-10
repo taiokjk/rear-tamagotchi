@@ -52,6 +52,11 @@ const App = {
         tapEffect: true,
         decorationOverlay: "leaves_01",
         enableMods: true,
+        depletionRate: 1,
+    },
+    getDepletionScale: function () {
+        const value = Number(App.settings.depletionRate);
+        return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 1;
     },
     constants: {
         ONE_HOUR: 1000 * 60 * 60,

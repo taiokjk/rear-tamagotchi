@@ -1475,6 +1475,68 @@ App.handlers = {
                             },
                             {
                                 _mount: (e) =>
+                                    (e.innerHTML = `Need decay: <i>${App.getDepletionScale().toFixed(2)}</i>`),
+                                onclick: (e) => {
+                                    const list = UI.genericListContainer();
+                                    const content = UI.empty();
+
+                                    content.innerHTML = `
+                                        <div class="inner-padding b-radius-10 surface-stylized">
+                                            <div style="font-size: medium; text-align: center;">
+                                                <b id="amount"></b>
+                                            </div>
+                                            <div class="mt-4"></div>
+                                            ${
+                                                App.createRangeSlider({
+                                                    min: 0,
+                                                    max: 1,
+                                                    step: 0.05,
+                                                    dataList: [
+                                                        [0, 0],
+                                                        [1, 1],
+                                                    ],
+                                                }).outerHTML
+                                            }
+                                        </div>
+
+                                        <div id="info" class="inner-padding b-radius-10 solid-surface-stylized">
+                                        </div>
+                                    `;
+
+                                    const amount =
+                                        content.querySelector("#amount");
+                                    const info = content.querySelector("#info");
+                                    const input =
+                                        content.querySelector("input");
+                                    const updateUI = () => {
+                                        const scale = App.getDepletionScale();
+                                        amount.textContent = scale.toFixed(2);
+                                        info.innerHTML =
+                                            scale === 0
+                                                ? `hunger, sleep, fun and the other gauges <b>never drop</b>`
+                                                : scale === 1
+                                                  ? `gauges drop at <b>normal</b> speed`
+                                                  : `gauges drop at <b>${Math.round(scale * 100)}%</b> of normal speed`;
+                                        e._mount();
+                                    };
+                                    input.value = App.getDepletionScale();
+                                    input.addEventListener("input", () => {
+                                        App.settings.depletionRate = Number(
+                                            input.value,
+                                        );
+                                        updateUI();
+                                    });
+                                    input.addEventListener("change", () =>
+                                        App.save(),
+                                    );
+                                    updateUI();
+
+                                    list.appendChild(content);
+                                    return true;
+                                },
+                            },
+                            {
+                                _mount: (e) =>
                                     (e.innerHTML = `${getStateIcon(App.settings.automaticAging)} Auto aging: <i>${App.settings.automaticAging ? "On" : "Off"}</i>`),
                                 onclick: (e) => {
                                     if (!App.settings.automaticAging) {

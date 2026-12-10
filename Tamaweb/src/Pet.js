@@ -1004,6 +1004,18 @@ class Pet extends Object2d {
             sleep_depletion_rate = -stats.sleep_replenish_rate * sleepAdditionalDepletionMult;
         }
 
+        // Player-set decay scale (settings.depletionRate, 0..1). Only losses are scaled; negative rates
+        // (sleeping, daycare, vacation) refill the gauges at their normal speed.
+        const decayScale = App.getDepletionScale();
+        const scaleDecay = (rate) => rate > 0 ? rate * decayScale : rate;
+        hunger_depletion_rate = scaleDecay(hunger_depletion_rate);
+        sleep_depletion_rate = scaleDecay(sleep_depletion_rate);
+        fun_depletion_rate = scaleDecay(fun_depletion_rate);
+        bladder_depletion_rate = scaleDecay(bladder_depletion_rate);
+        health_depletion_rate = scaleDecay(health_depletion_rate);
+        cleanliness_depletion_rate = scaleDecay(cleanliness_depletion_rate);
+        discipline_depletion_rate = scaleDecay(discipline_depletion_rate);
+
         // clamping between 0 and max
         stats.current_hunger = clamp(stats.current_hunger, 0, stats.max_hunger);
         stats.current_sleep = clamp(stats.current_sleep, 0, stats.max_sleep);
