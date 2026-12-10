@@ -53,10 +53,18 @@ window.PhoneWorld = window.PhoneWorld || {};
         return el;
     }
 
+    // Device px per CSS px. boot.js zooms the page out so this is 1 on the phone, but
+    // devicePixelRatio still reports the panel's ~2.8 there; the visual viewport's scale is what undoes it.
+    function pxRatio() {
+        const vv = window.visualViewport;
+        const s = vv && vv.scale > 0 ? vv.scale : 1;
+        return (window.devicePixelRatio || 1) * s;
+    }
+
     function layout(geometry) {
         const g = geometry ? Object.assign({}, FALLBACK, geometry) : readGeometry();
         if (geometry && !geometry.lenses && (g.widthPx !== FALLBACK.widthPx || g.heightPx !== FALLBACK.heightPx)) delete g.lenses;
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = pxRatio();
         const scale = scaleFor(g);
         const css = (px) => px / dpr + 'px';
         const style = document.documentElement.style;
@@ -78,6 +86,7 @@ window.PhoneWorld = window.PhoneWorld || {};
         return { scale, geometry: g };
     }
 
+    PhoneWorld.pxRatio = pxRatio;
     PhoneWorld.scaleFor = scaleFor;
     PhoneWorld.canvasLeft = canvasLeft;
     PhoneWorld.layout = layout;

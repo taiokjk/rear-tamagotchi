@@ -250,7 +250,7 @@
     let camBusy = false;
 
     function eventOf(e, src) {
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = PhoneWorld.pxRatio ? PhoneWorld.pxRatio() : window.devicePixelRatio || 1;
         if (src === 'touch') {
             const list = e.changedTouches && e.changedTouches.length ? e.changedTouches : e.touches || [];
             return { src, dpr, points: [...list].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY })) };
@@ -333,7 +333,7 @@
     bind(UP, 'up');
     bind(CANCEL, 'cancel');
     window.addEventListener('click', (e) => {
-        const ev = { src: 'click', dpr: window.devicePixelRatio || 1, points: [{ id: 'mouse', x: e.clientX, y: e.clientY }] };
+        const ev = { src: 'click', dpr: PhoneWorld.pxRatio ? PhoneWorld.pxRatio() : window.devicePixelRatio || 1, points: [{ id: 'mouse', x: e.clientX, y: e.clientY }] };
         for (const [gesture] of gestures) if (gesture.click(ev).swallow) swallow(e);
     }, opts);
     const resetGestures = () => gestures.forEach(([gesture]) => gesture.reset());

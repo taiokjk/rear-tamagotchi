@@ -328,7 +328,7 @@
     // ---- carousel -----------------------------------------------------------------------------
     function currentRing() {
         const g = PhoneWorld.geometry || { widthPx: 976, heightPx: 596, cutoutPx: 300, bottomBlockedPx: 93 };
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = PhoneWorld.pxRatio ? PhoneWorld.pxRatio() : window.devicePixelRatio || 1;
         const ring = carouselSlots(g, 8);
         return {
             css: ring.positions.map((p) => ({ x: p.x / dpr, y: p.y / dpr })),

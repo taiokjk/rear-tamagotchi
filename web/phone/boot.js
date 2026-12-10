@@ -5,6 +5,27 @@ window.rudderanalytics = { track() {}, page() {}, identify() {}, load() {} };
 // (Tamaweb's online pet features, kept as gameplay). Mirrored by the WebView in Task 5.
 window.REAR_FETCH_ALLOWLIST = ['https://script.google.com'];
 
+// One CSS px = one rear-display px, as in the desktop Chrome harness. Every hand-sized px in
+// Tamaweb's and rear.css's menus was tuned at that ratio; at the WebView's native ~2.8 they
+// render ~2.8x too big. Mobile viewports honour this meta (desktop Chrome ignores it).
+(() => {
+    const dpr = window.devicePixelRatio || 1;
+    if (dpr === 1) return;
+    let w = 0;
+    try {
+        const g = window.AndroidPhone && typeof window.AndroidPhone.geometry === 'function' && JSON.parse(window.AndroidPhone.geometry());
+        if (g && g.widthPx > 0) w = g.widthPx;
+    } catch (e) { /* fall back to scale only */ }
+    const s = 1 / dpr;
+    let meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'viewport';
+        document.head.appendChild(meta);
+    }
+    meta.content = (w ? 'width=' + w + ', ' : '') + 'initial-scale=' + s + ', minimum-scale=' + s + ', maximum-scale=' + s + ', user-scalable=no';
+})();
+
 (() => {
     const realFetch = window.fetch.bind(window);
     window.fetch = (input, init) => {

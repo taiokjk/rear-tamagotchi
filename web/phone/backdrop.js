@@ -339,7 +339,7 @@
         const t0 = performance.now();
         const g = PhoneWorld.geometry;
         const scale = PhoneWorld.scale;
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = PhoneWorld.pxRatio ? PhoneWorld.pxRatio() : window.devicePixelRatio || 1;
         const key = keyOf(g, scale, dpr);
         const el = backdropEl();
         let mul = lastMul;

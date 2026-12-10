@@ -53,6 +53,9 @@ class PetWebView(
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
+            // boot.js sets a viewport of 1 CSS px per rear pixel; WebView ignores <meta viewport> otherwise.
+            useWideViewPort = true
+            loadWithOverviewMode = false
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
