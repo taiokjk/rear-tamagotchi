@@ -41,4 +41,5 @@
 - Menus, lists, sliders, prompts and the notice letter are confined to the play area by `rear.css` (`--rear-play-left`, `--rear-play-width`).
 - Furniture saved before the widening is shifted +51 once (own storage flag `furnitureWide`); edit mode clamps x to the play area.
 - The phone layer (calendar, clock, weather, thermometer, camera, router, radio, envelope) is placed in room art coordinates by `world-model.js`; `#phone-side` is gone.
+- The light switch (`switch` in `world-model.js`, tapped like the camera) toggles `#room-dark`, a multiply layer over the whole rear display; the choice is kept in `localStorage.rearLightOff`.
 - Home `02` and `furnishable/02` are painted wide with `tools/widen/`; `tools/widen/shots.js` is the Puppeteer screenshot and layout audit.

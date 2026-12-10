@@ -6,7 +6,7 @@
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.WorldModel || !window.PhoneWorld) return;
     const M = window.WorldModel;
     const IMG_DIR = '../phone/img/';
-    const NAMES = ['camera', 'clock', 'calendar', 'thermometer', 'table', 'weather', 'router', 'radio', 'flash', 'font'];
+    const NAMES = ['camera', 'clock', 'calendar', 'thermometer', 'table', 'weather', 'router', 'radio', 'switch', 'flash', 'font'];
     const WALL_Z = App.constants.BACKGROUND_Z + 0.5;
     const CAMERA_DELAY_MS = 400;
     const PLAY_X = 51;
@@ -43,7 +43,7 @@
 
     const NEEDS = {
         camera: ['camera'], clock: ['clock', 'font'], table: ['table'], calendar: ['calendar', 'font'], thermometer: ['thermometer', 'font'],
-        weather: ['weather'], router: ['router'], radio: ['radio'],
+        weather: ['weather'], router: ['router'], radio: ['radio'], switch: ['switch'],
     };
     const usable = (kind) => NEEDS[kind].every((n) => !FAILED.has(n));
 
@@ -91,7 +91,23 @@
         for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1);
     }
 
+    // The room's light. Off lays a night-blue multiply layer over the whole rear display (room, menus and the
+    // notification ring alike), so the panel stays dim in a dark room. Remembered across restarts.
+    const LIGHT_KEY = 'rearLightOff';
+    let lightOff = false;
+    try { lightOff = window.localStorage.getItem(LIGHT_KEY) === '1'; } catch (e) { /* storage unavailable */ }
+    const shade = document.createElement('div');
+    shade.id = 'room-dark';
+    const applyLight = () => shade.classList.toggle('on', lightOff);
+    applyLight();
+    (document.body || document.documentElement).appendChild(shade);
+
     const renderers = {
+        switch() {
+            const c = makeCanvas(5, 7);
+            c.getContext('2d').drawImage(IMG.switch, lightOff ? 5 : 0, 0, 5, 7, 0, 0, 5, 7);
+            return c;
+        },
         clock(date, st) {
             const c = makeCanvas(22, 18);
             const x = c.getContext('2d');
@@ -210,7 +226,7 @@
         return o;
     }
 
-    // The camera claims its touch before the game sees it. Tamaweb listens on document (bubble) and
+    // The camera and the light switch claim their touch before the game sees it. Tamaweb listens on document (bubble) and
     // on the canvas' inline onclick; these listeners are on window in the capture phase, which runs
     // before every one of those regardless of registration order, and stopImmediatePropagation()
     // keeps the gesture from reaching them at all.
@@ -238,8 +254,8 @@
         return window.CameraTap.overlayOpen(wrap.children, (el) => window.getComputedStyle(el));
     }
 
-    function cameraTapArea() {
-        const cam = objects.find((o) => o.kind === 'camera' && !o.isRemoved);
+    function tapAreaOf(kind) {
+        const cam = objects.find((o) => o.kind === kind && !o.isRemoved);
         if (!cam || cam.hidden || !window.CameraTap) return null;
         const others = objects.filter((o) => o !== cam && !o.isRemoved && !o.hidden).map((o) => o.getBoundingBox());
         const c = App.drawer.canvas;
@@ -253,12 +269,12 @@
         return { x: (p.x - r.left) * (c.width / r.width), y: (p.y - r.top) * (c.height / r.height) };
     }
 
-    function hitsCamera(p) {
+    const hits = (kind) => (p) => {
         if (App.currentScene !== App.scene.home || !window.CameraTap) return false;
-        const area = cameraTapArea();
+        const area = tapAreaOf(kind);
         const g = toGame(p);
         return !!(area && g && window.CameraTap.cameraHit(g, area, menuOpen()));
-    }
+    };
 
     function swallow(e) {
         e.stopImmediatePropagation();
@@ -275,15 +291,27 @@
         }, CAMERA_DELAY_MS);
     }
 
-    const gesture = window.CameraTap ? window.CameraTap.createGesture({ hit: hitsCamera, busy: () => camBusy, slopPx: 24, idleMs: 5000, tailMs: 700 }) : null;
+    function toggleLight() {
+        lightOff = !lightOff;
+        try { window.localStorage.setItem(LIGHT_KEY, lightOff ? '1' : '0'); } catch (e) { /* stays for this session */ }
+        applyLight();
+        for (const o of objects) if (o.kind === 'switch' && !o.isRemoved) o.image = o.render();
+    }
+
+    const GESTURE = { slopPx: 24, idleMs: 5000, tailMs: 700 };
+    const gestures = window.CameraTap ? [
+        [window.CameraTap.createGesture(Object.assign({ hit: hits('camera'), busy: () => camBusy }, GESTURE)), openCamera],
+        [window.CameraTap.createGesture(Object.assign({ hit: hits('switch') }, GESTURE)), toggleLight],
+    ] : [];
     const opts = { capture: true, passive: false };
     const bind = (types, method) => {
         for (const type of Object.keys(types)) {
             window.addEventListener(type, (e) => {
-                if (!gesture) return;
-                const r = gesture[method](eventOf(e, types[type]));
-                if (r.swallow) swallow(e);
-                if (r.open) openCamera();
+                for (const [gesture, act] of gestures) {
+                    const r = gesture[method](eventOf(e, types[type]));
+                    if (r.swallow) swallow(e);
+                    if (r.open) act();
+                }
             }, opts);
         }
     };
@@ -292,10 +320,12 @@
     bind(UP, 'up');
     bind(CANCEL, 'cancel');
     window.addEventListener('click', (e) => {
-        if (gesture && gesture.click({ src: 'click', dpr: window.devicePixelRatio || 1, points: [{ id: 'mouse', x: e.clientX, y: e.clientY }] }).swallow) swallow(e);
+        const ev = { src: 'click', dpr: window.devicePixelRatio || 1, points: [{ id: 'mouse', x: e.clientX, y: e.clientY }] };
+        for (const [gesture] of gestures) if (gesture.click(ev).swallow) swallow(e);
     }, opts);
-    window.addEventListener('blur', () => gesture && gesture.reset());
-    document.addEventListener('visibilitychange', () => gesture && gesture.reset());
+    const resetGestures = () => gestures.forEach(([gesture]) => gesture.reset());
+    window.addEventListener('blur', resetGestures);
+    document.addEventListener('visibilitychange', resetGestures);
 
     function buildRoom() {
         const scene = App.currentSceneObject;
@@ -327,6 +357,7 @@
         });
         add('router', () => make('router', L.router[0], L.router[1], () => renderers.router(state)));
         add('radio', () => make('radio', L.radio[0], L.radio[1], () => renderers.radio(state)));
+        add('switch', () => make('switch', L.switch[0], L.switch[1], () => renderers.switch()));
     }
 
     function refresh() {

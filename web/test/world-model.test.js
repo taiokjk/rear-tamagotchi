@@ -90,10 +90,10 @@ const GAME = 96;
 const ART_W = 162;
 const PLAY_X = 51;
 const BOTTOM_BLOCKED_NATIVE = Math.ceil(93 / 6); // the rear's bottom 93 px at the usual 6x scale
-const KINDS = ['calendar', 'clock', 'weather', 'thermometer', 'camera', 'router', 'radio'];
+const KINDS = ['calendar', 'clock', 'weather', 'thermometer', 'camera', 'router', 'radio', 'switch'];
 const ALL = KINDS.concat('table');
 // Furniture and fixtures of the main room (02.png) that wall objects must keep clear of: [x, y, w, h].
-const ROOM_02_FIXED = { door: [40, 15, 24, 60], window: [106, 5, 36, 25], picture: [147, 8, 12, 15], bed: [56, 44, 52, 23], hump1: [56, 31, 33, 4], hump2: [56, 35, 37, 2], hump3: [56, 37, 43, 3], hump4: [56, 40, 52, 4], nightstand: [131, 42, 15, 25] };
+const ROOM_02_FIXED = { door: [40, 15, 24, 60], window: [106, 5, 36, 25], picture: [147, 8, 12, 15], bed: [94, 44, 52, 23], hump1: [109, 32, 22, 5], hump2: [103, 37, 34, 3], hump3: [99, 40, 42, 2], hump4: [94, 42, 52, 2], corner: [62, 0, 3, 58] };
 
 const layouts = () => [['DEFAULT_LAYOUT', M.layoutFor('')]].concat(
     Object.keys(M.LAYOUTS).map((file) => [file, M.layoutFor('resources/img/background/house/' + file)]));
@@ -125,12 +125,11 @@ test('no two wall objects overlap in any layout (router and radio are in the roo
     }
 });
 
-test('the main room (02) objects clear its door, window, picture, bed and nightstand', () => {
+test('the main room (02) objects clear its door, corner, window, picture and bed', () => {
     const layout = M.layoutFor('02.png');
     for (const kind of ALL) {
         const a = rectOf(layout, kind);
         for (const [name, [x, y, w, h]] of Object.entries(ROOM_02_FIXED)) {
-            if (kind === 'table' && name === 'nightstand') continue;
             const hit = a.x < x + w && x < a.x + a.w && a.y < y + h && y < a.y + a.h;
             assert.ok(!hit, `02: ${kind} overlaps the ${name}`);
         }
@@ -148,18 +147,29 @@ test('all objects lie inside the play area (x >= 51, right edge <= 162, y inside
 
 test('wide layout anchors', () => {
     assert.deepStrictEqual(M.layoutFor('02.png').camera, [86, 1]);
-    assert.deepStrictEqual(M.layoutFor('02.png').clock, [108, 36]);
-    assert.deepStrictEqual(M.layoutFor('02.png').table, [108, 54]);
+    assert.deepStrictEqual(M.layoutFor('02.png').clock, [70, 36]);
+    assert.deepStrictEqual(M.layoutFor('02.png').table, [70, 54]);
+    assert.deepStrictEqual(M.layoutFor('02.png').switch, [66, 29]);
     assert.deepStrictEqual(M.layoutFor('03.png').camera, [127, 2]);
     assert.deepStrictEqual(M.layoutFor('02.png').router, [146, 50]);
     assert.deepStrictEqual(M.layoutFor('02.png').radio, [146, 28]);
 });
 
-test('the tappable camera ends above the untouchable bottom band', () => {
+test('the tappable camera and light switch end above the untouchable bottom band', () => {
     for (const [name, layout] of layouts()) {
-        const r = rectOf(layout, 'camera');
-        assert.ok(r.y + r.h <= GAME - BOTTOM_BLOCKED_NATIVE, `${name}: camera reaches the bottom band`);
+        for (const kind of ['camera', 'switch']) {
+            const r = rectOf(layout, kind);
+            assert.ok(r.y + r.h <= GAME - BOTTOM_BLOCKED_NATIVE, `${name}: ${kind} reaches the bottom band`);
+        }
     }
+});
+
+test('the bedside table stands on the floor beside the bed in the main room', () => {
+    const L = M.layoutFor('02.png');
+    const [bx] = ROOM_02_FIXED.bed;
+    assert.ok(L.table[0] + M.SIZES.table[0] <= bx, 'table runs into the bed');
+    assert.strictEqual(L.table[1] + M.SIZES.table[1], 67);
+    assert.strictEqual(L.clock[1] + M.SIZES.clock[1], L.table[1]);
 });
 
 test('every selectable home room resolves to a valid in-play-area layout (default unless overridden)', () => {

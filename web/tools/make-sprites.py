@@ -111,6 +111,18 @@ s = Sheet(13, 7)
 s.box(0, 0, 13, 7, K, (47, 51, 66, 255))
 s.save('thermometer.png')
 
+# light switch, 2 frames of 5x7: rocker up (light on), rocker down with a pilot LED (light off)
+s = Sheet(10, 7)
+for f in range(2):
+    s.box(f * 5, 0, 5, 7, K, CREAM)
+    s.rect(f * 5 + 1, 1, 3, 5, LGREY)
+s.rect(1, 1, 3, 2, W)
+s.rect(1, 3, 3, 1, GREY)
+s.rect(6, 4, 3, 2, W)
+s.rect(6, 3, 3, 1, GREY)
+s.px(7, 1, YEL)
+s.save('switch.png')
+
 # router, 16x12
 s = Sheet(16, 12)
 s.rect(2, 0, 1, 5, K)

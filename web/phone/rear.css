@@ -48,6 +48,22 @@ body { position: relative; }
     z-index: 0;
 }
 
+/* Light off: a night-blue multiply layer over everything on the rear, toggled by the room's wall switch (room.js). */
+#room-dark {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--rear-width);
+    height: var(--rear-height);
+    background: #343c66;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+    z-index: 2147483647;
+    opacity: 0;
+    transition: opacity 0.25s;
+}
+#room-dark.on { opacity: 1; }
+
 .root {
     position: absolute;
     z-index: 1;

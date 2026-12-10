@@ -156,3 +156,17 @@ test('busy camera swallows the tap but does not reopen', () => {
     assert.strictEqual(g.down(ev('pointer', 1, 10, 10)).swallow, true);
     assert.strictEqual(g.up(ev('pointer', 1, 10, 10)).open, false);
 });
+
+test('the light switch tap area in every layout: holds the switch, clear of the other objects, finger sized', () => {
+    const layouts = { default: WM.layoutFor('x/none.png') };
+    for (const f of Object.keys(WM.LAYOUTS)) layouts[f] = WM.layoutFor('bg/' + f);
+    for (const [name, L] of Object.entries(layouts)) {
+        const sw = boxOf(L, 'switch');
+        const others = Object.keys(WM.SIZES).filter((k) => k !== 'switch' && L[k]).map((k) => boxOf(L, k));
+        const a = T.tapArea(sw, others, GAME);
+        assert.ok(T.cameraHit({ x: sw.x + 2.5, y: sw.y + 3.5 }, a, false), name + ' misses the switch ' + JSON.stringify(a));
+        // 8 game px is 48 px on the rear display.
+        assert.ok(a.width >= 8 && a.height >= 8, name + ' too small ' + JSON.stringify(a));
+        for (const o of others) assert.ok(!hits(a, o), name + ' overlaps ' + JSON.stringify(o));
+    }
+});
