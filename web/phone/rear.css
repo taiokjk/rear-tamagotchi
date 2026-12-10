@@ -22,6 +22,22 @@
     width: var(--rear-play-width);
 }
 
+/* Mini-games and places also open as a bare UI.empty() <div> (no class) whose content is positioned
+   against the whole screen (guess the number, colour mixing, the garden's seedling button). Make that
+   wrapper the play zone, so the content lays out inside it and nothing sits under the lenses. It is
+   click-through; its own children take taps as they did before. */
+.screen-wrapper > div:not([class]) {
+    position: absolute;
+    top: 0;
+    left: calc(var(--rear-play-left) - var(--rear-left));
+    width: var(--rear-play-width);
+    height: 100%;
+    pointer-events: none;
+}
+.screen-wrapper > div:not([class]) > :not(.pointer-events-none) {
+    pointer-events: auto;
+}
+
 html, body {
     background: #000;
     width: var(--rear-width);
