@@ -15,7 +15,7 @@
     const FLY_MS = 650;
     const IMG_DIR = '../phone/img/';
 
-    const machine = createNotices({ windowMs: 8000, slots: 8, maxQueue: 3 });
+    const machine = createNotices({ windowMs: 8000, maxQueue: 3 });
     const store = () => PhoneWorld.notices();
 
     const sprites = {};
@@ -40,8 +40,6 @@
     let envelopeIcon = null;
     let walk = null; // {key, done}
     let letter = null; // {keys: string[], index: number, openedAt}
-    const slotAt = new Map(); // pkg -> ring index
-    const bump = new Set(); // pkgs whose slot just arrived, for the pop-in
 
     // ---- when the pet will not be walked anywhere ---------------------------------------------
     function petBusy() {
@@ -291,8 +289,8 @@
         fly.dataset.key = w.key;
         PhoneWorld.showLogo(fly, notice);
         const layout = currentRing();
-        const idx = slotIndexFor(notice.pkg, true);
-        const to = layout.css[idx];
+        // The walked notice is the newest, so it lands in the top slot.
+        const to = layout.css[0] || { x: from.cx, y: from.cy };
         const size = layout.sizeCss;
         fly.style.width = fly.style.height = size * 0.6 + 'px';
         fly.style.left = from.cx - (size * 0.6) / 2 + 'px';
@@ -334,28 +332,19 @@
         };
     }
 
-    function slotIndexFor(pkg, reserve) {
-        if (slotAt.has(pkg)) return slotAt.get(pkg);
-        const used = new Set(slotAt.values());
-        let i = 0;
-        while (used.has(i)) i++;
-        if (reserve) slotAt.set(pkg, i);
-        return i;
-    }
-
+    // Newest app in the top slot, older ones below. Apps beyond the slots stay held but undrawn,
+    // and move up into view as soon as a dismissal frees a slot.
     function renderCarousel() {
         const host = document.getElementById('phone-carousel');
         if (!host) return;
-        const list = machine.state().carousel;
-        const live = new Set(list.map((e) => e.pkg));
-        for (const pkg of Array.from(slotAt.keys())) if (!live.has(pkg)) slotAt.delete(pkg);
         const layout = currentRing();
+        const list = machine.state().carousel.slice(0, layout.css.length);
+        const live = new Set(list.map((e) => e.pkg));
         const have = new Map();
         host.querySelectorAll('.notice-slot').forEach((s) => have.set(s.dataset.pkg, s));
         for (const [pkg, s] of have) if (!live.has(pkg)) s.remove();
-        for (const entry of list) {
-            const i = slotIndexFor(entry.pkg, true);
-            const pos = layout.css[i % layout.css.length];
+        for (const [i, entry] of list.entries()) {
+            const pos = layout.css[i];
             let s = have.get(entry.pkg);
             const isNew = !s;
             if (!s) {

@@ -10,7 +10,9 @@
 
     function createNotices(opts = {}) {
         const windowMs = opts.windowMs ?? 8000;
-        const slots = opts.slots ?? 8;
+        // Apps held for the carousel; only as many as have a slot are drawn, the rest wait their turn.
+        // This cap only bounds memory, well above the relay's 8 apps.
+        const maxApps = opts.maxApps ?? 64;
         const maxQueue = opts.maxQueue ?? 3;
 
         let active = null; // the newest notice of the envelope on screen
@@ -20,7 +22,8 @@
         let walking = false;
         let queue = []; // waiting envelopes, one per app: {pkg, members}
         let clock = 0;
-        const carousel = new Map(); // pkg -> {pkg, icon, keys}, oldest slot first
+        const carousel = new Map(); // pkg -> {pkg, icon, keys, seq}; order by `ranked()`, not insertion
+        let seq = 0; // bumped on every filing: the tie-break when postedAt does not tell
         const known = new Map(); // key -> latest copy of every notice held here
         const reading = new Map(); // opened from an envelope, still on the phone: filed when the letter closes
         const seen = new Map(); // key -> postedAt of notices the user already opened
@@ -36,15 +39,23 @@
             fx.push({ type: 'removeFromCarousel', pkg });
         }
 
+        const latest = (e) => e.keys.reduce((m, k) => Math.max(m, (known.get(k) || {}).postedAt || 0), 0);
+        /** Carousel entries newest first: by their newest notice's postedAt, then by when they were filed. */
+        const ranked = () => Array.from(carousel.values())
+            .map((e) => ({ e, t: latest(e) }))
+            .sort((a, b) => (b.t - a.t) || (b.e.seq - a.e.seq))
+            .map((x) => x.e);
+
         function place(n, fx) {
             known.set(n.key, n);
             const e = carousel.get(n.pkg);
             if (e) {
                 if (!e.keys.includes(n.key)) e.keys.push(n.key);
                 if (n.icon) e.icon = n.icon;
+                e.seq = ++seq;
             } else {
-                if (carousel.size >= slots) evict(carousel.keys().next().value, fx);
-                carousel.set(n.pkg, { pkg: n.pkg, icon: n.icon, keys: [n.key] });
+                if (carousel.size >= maxApps) evict(ranked().pop().pkg, fx);
+                carousel.set(n.pkg, { pkg: n.pkg, icon: n.icon, keys: [n.key], seq: ++seq });
             }
             fx.push({ type: 'placeInCarousel', pkg: n.pkg });
         }
@@ -235,7 +246,8 @@
                 queue: queue.map((g) => g.members[g.members.length - 1]),
                 activeCount: members.length,
                 queueCounts: queue.map((g) => g.members.length),
-                carousel: Array.from(carousel.values()).map((e) => ({ pkg: e.pkg, icon: e.icon, keys: e.keys.slice() })),
+                // Newest first: slot 0 (the top one) gets the newest app, and what has no slot is the oldest.
+                carousel: ranked().map((e) => ({ pkg: e.pkg, icon: e.icon, keys: e.keys.slice() })),
             };
         }
 
@@ -244,6 +256,11 @@
 
     // Measured from a photo of the 18 Pro Max (about 8 px off); web/phone/geometry.js carries the same table.
     const LENSES_976 = [{ cx: 145, cy: 143, r: 133 }, { cx: 141, cy: 444, r: 134 }];
+    // The 18 Pro Max's rear digitizer stops short of the lens column: nothing left of about this x takes a
+    // touch, the strip between the lenses included (from a photo, so a few px off).
+    const TOUCH_LEFT_976 = 284;
+    const SLOT_SIZE = 48;
+    const SLOT_GAP = 2;
 
     function lensesFor(g) {
         if (Array.isArray(g.lenses) && g.lenses.length) return g.lenses;
@@ -252,55 +269,32 @@
         return [0.24, 0.745].map((f) => ({ cx: g.cutoutPx / 2, cy: g.heightPx * f, r }));
     }
 
-    // Slots at this size, walked around each lens (upper first) at the radius that leaves `margin` clear of
-    // the glass; `start` rotates where the walk begins so the greedy pick can be retried for a better fit.
-    function walkSlots(g, lenses, size, margin, gap, start, dir) {
-        const half = size / 2;
-        const lastY = g.heightPx - (g.bottomBlockedPx ?? 93);
-        const corner = g.cornerPx ?? 40;
-        const chosen = [];
-        for (const L of (dir < 0 ? lenses.slice().reverse() : lenses)) {
-            const rad = L.r + margin + half;
-            for (let deg = 0; deg < 360; deg += 1) {
-                const a = ((dir * deg + start) * Math.PI) / 180;
-                const x = Math.round(L.cx + rad * Math.cos(a) - half);
-                const y = Math.round(L.cy + rad * Math.sin(a) - half);
-                if (x < 0 || y < 0 || x + size > g.cutoutPx || y + size > lastY) continue;
-                const cx = x + half, cy = y + half;
-                // slots are round-cornered, so only their centre has to be inside the display's rounded corner
-                if (cx < corner && cy < corner && Math.hypot(corner - cx, corner - cy) > corner) continue;
-                if (lenses.some((l) => Math.hypot(cx - l.cx, cy - l.cy) < l.r + margin + half - 0.5)) continue;
-                if (chosen.some((p) => Math.abs(p.x - x) < size + gap && Math.abs(p.y - y) < size + gap)) continue;
-                chosen.push({ x, y });
-            }
-        }
-        return chosen;
+    /** Leftmost device x that takes touches; unmeasured rears assume the lenses' outer edge. */
+    function touchLeftFor(g, lenses = lensesFor(g)) {
+        if (Number.isFinite(g.touchLeftPx)) return g.touchLeftPx;
+        if (g.widthPx === 976 && g.heightPx === 596) return TOUCH_LEFT_976;
+        return Math.ceil(Math.max(...lenses.map((l) => l.cx + l.r)));
     }
 
     /**
-     * Where the carousel's slots go, in device pixels (top-left corners): in the pockets of free panel
-     * around the camera lenses, never on them. Size 52 is tried before 48 and never goes below 48. The
-     * result is ordered by distance to the middle of the waist between the lenses, at the column's inner
-     * edge, so the first apps fill the waist beside the game and later ones spill into the corners.
+     * Where the carousel's slots go, in device pixels (top-left corners), first = top. Only the
+     * touchable panel counts: a single column starting at the touch cutoff, beside the bottom lens,
+     * from that lens's top down to the blocked bottom band, spread evenly. Whatever does not fit is
+     * not shown (see state().carousel's order).
      */
     function carouselSlots(g, count = 8) {
         const lenses = lensesFor(g);
-        const waist = { x: g.cutoutPx, y: (lenses[0].cy + lenses[lenses.length - 1].cy) / 2 };
-        let best = { size: 48, positions: [] };
-        for (const [size, margin] of [[52, 4], [48, 6]]) {
-            let found = [];
-            for (const dir of [1, -1]) {
-                for (let start = 0; start < 360 && found.length < count; start += 1) {
-                    const got = walkSlots(g, lenses, size, margin, 2, start, dir);
-                    if (got.length > found.length) found = got;
-                }
-            }
-            if (found.length >= count) { best = { size, positions: found.slice(0, count) }; break; }
-            if (found.length > best.positions.length) best = { size, positions: found };
-        }
-        best.positions.sort((a, b) => Math.hypot(a.x + best.size / 2 - waist.x, a.y + best.size / 2 - waist.y)
-            - Math.hypot(b.x + best.size / 2 - waist.x, b.y + best.size / 2 - waist.y));
-        return best;
+        const bottomLens = lenses.reduce((a, b) => (b.cy > a.cy ? b : a));
+        const size = SLOT_SIZE;
+        const x = touchLeftFor(g, lenses);
+        const top = Math.max(0, Math.round(bottomLens.cy - bottomLens.r));
+        const bottom = g.heightPx - (g.bottomBlockedPx ?? 93);
+        const room = bottom - top;
+        const n = Math.max(0, Math.min(count, Math.floor((room + SLOT_GAP) / (size + SLOT_GAP))));
+        const step = n > 1 ? (room - size) / (n - 1) : 0;
+        const positions = [];
+        for (let i = 0; i < n; i++) positions.push({ x, y: Math.round(top + i * step) });
+        return { size, positions };
     }
 
     function relativeTime(postedAt, now) {
@@ -323,7 +317,7 @@
         return 'running';
     }
 
-    const api = { createNotices, carouselSlots, ringLayout: carouselSlots, relativeTime, walkStatus };
+    const api = { createNotices, carouselSlots, ringLayout: carouselSlots, touchLeftFor, relativeTime, walkStatus };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else window.NoticeMachine = api;
 })();

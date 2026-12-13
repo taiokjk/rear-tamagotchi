@@ -153,7 +153,8 @@ c-sprite.ui-food {
     z-index: 20;
 }
 
-/* Notifications: the carousel ring by the cameras, the envelope's flying icon, and the letter. */
+/* Notifications: the carousel column beside the bottom lens (its bubbles reach past the
+   cutout into the touchable panel), the envelope's flying icon, and the letter. */
 .notice-slot {
     position: absolute;
     padding: 0;
@@ -162,6 +163,8 @@ c-sprite.ui-food {
     image-rendering: pixelated;
     pointer-events: auto;
     touch-action: manipulation;
+    /* a newer app pushes the column down a slot */
+    transition: top 0.25s ease-out;
 }
 .notice-slot.pop { animation: notice-pop 0.4s ease-out; }
 @keyframes notice-pop { from { transform: scale(0.2); } 70% { transform: scale(1.15); } to { transform: scale(1); } }

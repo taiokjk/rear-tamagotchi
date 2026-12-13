@@ -9,7 +9,11 @@ window.PhoneWorld = window.PhoneWorld || {};
     const FALLBACK = { widthPx: 976, heightPx: 596, cutoutPx: 300, cornerPx: 40, bottomBlockedPx: 93,
         // Lens circles in device px, estimated (about 8 px) from a photo of the 18 Pro Max; needs a device check.
         lenses: [{ cx: 145, cy: 143, r: 133 }, { cx: 141, cy: 444, r: 134 }],
+        // Leftmost device x the rear digitizer answers at; the lens column (between the lenses too) is dead.
+        touchLeftPx: 284,
     };
+    // Measured for the fallback panel only; another size falls back to notice-machine.js's estimate.
+    const PANEL_ONLY = ['lenses', 'touchLeftPx'];
 
     function scaleFor(g) {
         return Math.max(1, Math.floor(Math.min(g.heightPx / ART_H, g.widthPx / ART_W)));
@@ -58,7 +62,9 @@ window.PhoneWorld = window.PhoneWorld || {};
                 const g = JSON.parse(window.AndroidPhone.geometry());
                 if (g && g.widthPx > 0 && g.heightPx > 0) {
                     const merged = Object.assign({}, FALLBACK, g);
-                    if (!g.lenses && (g.widthPx !== FALLBACK.widthPx || g.heightPx !== FALLBACK.heightPx)) delete merged.lenses;
+                    if (g.widthPx !== FALLBACK.widthPx || g.heightPx !== FALLBACK.heightPx) {
+                        for (const k of PANEL_ONLY) if (g[k] == null) delete merged[k];
+                    }
                     return merged;
                 }
             }
@@ -88,7 +94,9 @@ window.PhoneWorld = window.PhoneWorld || {};
 
     function layout(geometry) {
         const g = geometry ? Object.assign({}, FALLBACK, geometry) : readGeometry();
-        if (geometry && !geometry.lenses && (g.widthPx !== FALLBACK.widthPx || g.heightPx !== FALLBACK.heightPx)) delete g.lenses;
+        if (geometry && (g.widthPx !== FALLBACK.widthPx || g.heightPx !== FALLBACK.heightPx)) {
+            for (const k of PANEL_ONLY) if (geometry[k] == null) delete g[k];
+        }
         const dpr = pxRatio();
         const scale = scaleFor(g);
         const css = (px) => px / dpr + 'px';

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 globalThis.window = globalThis;
-const { createNotices, carouselSlots, relativeTime, walkStatus } = require('../phone/notice-machine.js');
+const { createNotices, carouselSlots, touchLeftFor, relativeTime, walkStatus } = require('../phone/notice-machine.js');
 
 const mk = (i, pkg = 'pkg.a', extra = {}) => ({ key: 'k' + i, pkg, app: 'App', title: 't' + i, text: '', lines: [], postedAt: 0, icon: '', ...extra });
 const types = (fx) => fx.map((e) => e.type);
@@ -89,16 +89,39 @@ test('same app shares one slot', () => {
     assert.deepStrictEqual(c[0].keys, ['k1', 'k2']);
 });
 
-test('ninth app evicts the oldest slot', () => {
+test('more apps than slots are all held, newest first, and the oldest moves up when one is dismissed', () => {
     const m = createNotices();
-    for (let i = 0; i < 8; i++) m.arrive(mk(i, 'pkg.' + i, OLD), 100000);
-    assert.strictEqual(m.state().carousel.length, 8);
-    const fx = m.arrive(mk(8, 'pkg.8', OLD), 100000);
-    assert.deepStrictEqual(fx, [{ type: 'removeFromCarousel', pkg: 'pkg.0' }, { type: 'placeInCarousel', pkg: 'pkg.8' }]);
+    for (let i = 0; i < 9; i++) m.arrive(mk(i, 'pkg.' + i, { postedAt: 10 + i }), 100000);
     const c = m.state().carousel;
-    assert.strictEqual(c.length, 8);
-    assert.ok(!c.some((e) => e.pkg === 'pkg.0'));
-    assert.strictEqual(m.notice('k0'), null);
+    assert.strictEqual(c.length, 9);
+    assert.deepStrictEqual(c.map((e) => e.pkg), ['pkg.8', 'pkg.7', 'pkg.6', 'pkg.5', 'pkg.4', 'pkg.3', 'pkg.2', 'pkg.1', 'pkg.0']);
+    assert.ok(m.notice('k0'));
+    // three slots: pkg.8..6 shown; dismissing pkg.7 brings pkg.5 into view
+    m.removed('k7');
+    assert.deepStrictEqual(m.state().carousel.slice(0, 3).map((e) => e.pkg), ['pkg.8', 'pkg.6', 'pkg.5']);
+});
+
+test('carousel order follows postedAt, not filing order; equal times go by filing', () => {
+    const m = createNotices();
+    m.arrive(mk(1, 'pkg.a', { postedAt: 50 }), 100000);
+    m.arrive(mk(2, 'pkg.b', { postedAt: 20 }), 100000);
+    m.arrive(mk(3, 'pkg.c', { postedAt: 90 }), 100000);
+    assert.deepStrictEqual(m.state().carousel.map((e) => e.pkg), ['pkg.c', 'pkg.a', 'pkg.b']);
+    m.arrive(mk(4, 'pkg.b', { postedAt: 95 }), 100000);
+    assert.deepStrictEqual(m.state().carousel.map((e) => e.pkg), ['pkg.b', 'pkg.c', 'pkg.a']);
+    const z = createNotices();
+    z.arrive(mk(1, 'pkg.a', OLD), 100000);
+    z.arrive(mk(2, 'pkg.b', OLD), 100000);
+    assert.deepStrictEqual(z.state().carousel.map((e) => e.pkg), ['pkg.b', 'pkg.a']);
+});
+
+test('the memory cap evicts the oldest app', () => {
+    const m = createNotices({ maxApps: 2 });
+    m.arrive(mk(1, 'pkg.a', { postedAt: 30 }), 100000);
+    m.arrive(mk(2, 'pkg.b', { postedAt: 10 }), 100000);
+    const fx = m.arrive(mk(3, 'pkg.c', { postedAt: 20 }), 100000);
+    assert.deepStrictEqual(fx, [{ type: 'removeFromCarousel', pkg: 'pkg.b' }, { type: 'placeInCarousel', pkg: 'pkg.c' }]);
+    assert.strictEqual(m.notice('k2'), null);
 });
 
 test('removed before it lands never lands', () => {
@@ -194,25 +217,31 @@ test('an opened notice is not filed again when the relay resends it', () => {
     assert.strictEqual(m.state().carousel.length, 0);
 });
 
-test('carouselSlots keeps eight 48px+ slots clear of the lenses, inside the column and above the blocked band', () => {
+test('carouselSlots is one column of 48px slots on the touchable panel beside the bottom lens, top to bottom', () => {
     const lenses = [{ cx: 145, cy: 143, r: 133 }, { cx: 141, cy: 444, r: 134 }];
     const base = { widthPx: 976, heightPx: 596, cutoutPx: 300, cornerPx: 40, bottomBlockedPx: 93 };
-    for (const [g, want] of [[base, 8], [{ ...base, lenses }, 8], [{ ...base, widthPx: 900, heightPx: 560 }, null]]) {
+    const cases = [[base, 3], [{ ...base, lenses }, 3], [{ ...base, touchLeftPx: 290 }, 3], [{ ...base, widthPx: 900, heightPx: 560 }, null]];
+    for (const [g, want] of cases) {
         const r = carouselSlots(g);
         if (want) assert.strictEqual(r.positions.length, want);
         assert.ok(r.positions.length >= 1);
-        assert.ok(r.size >= 48);
+        assert.strictEqual(r.size, 48);
         const ls = g.lenses || (g.widthPx === 976 ? lenses : [0.24, 0.745].map((f) => ({ cx: g.cutoutPx / 2, cy: g.heightPx * f, r: g.cutoutPx * 0.44 })));
+        const bottom = ls[ls.length - 1];
+        const touchLeft = touchLeftFor(g);
+        if (g.touchLeftPx) assert.strictEqual(touchLeft, g.touchLeftPx);
+        if (g === base) assert.strictEqual(touchLeft, 284);
         for (const p of r.positions) {
-            assert.ok(p.x >= 0 && p.x + r.size <= g.cutoutPx, JSON.stringify(p));
-            assert.ok(p.y >= 0 && p.y + r.size <= g.heightPx - g.bottomBlockedPx, JSON.stringify(p));
-            for (const l of ls) assert.ok(Math.hypot(p.x + r.size / 2 - l.cx, p.y + r.size / 2 - l.cy) >= l.r + r.size / 2 + 3, 'on a lens ' + JSON.stringify(p));
+            assert.ok(p.x >= touchLeft, 'left of the touch cutoff ' + JSON.stringify(p));
+            assert.ok(p.y >= bottom.cy - bottom.r - 1, 'above the bottom lens ' + JSON.stringify(p));
+            assert.ok(p.y + r.size <= g.heightPx - g.bottomBlockedPx, JSON.stringify(p));
+            for (const l of ls) assert.ok(Math.hypot(p.x + r.size / 2 - l.cx, p.y + r.size / 2 - l.cy) >= l.r + r.size / 2, 'on a lens ' + JSON.stringify(p));
         }
-        for (let i = 0; i < r.positions.length; i++) for (let j = i + 1; j < r.positions.length; j++) {
-            const a = r.positions[i], b = r.positions[j];
-            assert.ok(Math.abs(a.x - b.x) >= r.size || Math.abs(a.y - b.y) >= r.size, `slots ${i} and ${j} overlap`);
+        for (let i = 1; i < r.positions.length; i++) {
+            assert.ok(r.positions[i].y >= r.positions[i - 1].y + r.size, `slots ${i - 1} and ${i} overlap or are out of order`);
         }
     }
+    assert.strictEqual(carouselSlots(base, 2).positions.length, 2);
 });
 
 test('relativeTime', () => {

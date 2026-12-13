@@ -64,7 +64,7 @@
         router: [16, 12], radio: [16, 16], table: [22, 13], switch: [5, 7],
     };
     const PLAY_X = 51;
-    // The lens bump and the notification carousel bubbles beside it end at about art x 50, so a finger can't land
+    // The lens bump ends at about art x 46 and the notification carousel bubbles beside it at about art x 55, so a finger can't land
     // flush against them: tappable objects (camera, switch) start at TAP_SAFE_X, everything else (wall objects,
     // router, radio, table, shelves) at ITEM_SAFE_X, which keeps a visible gap from the bubbles.
     const TAP_SAFE_X = 64;
