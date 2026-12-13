@@ -3,7 +3,6 @@ package lamginx.reartama.rear
 import android.content.Context
 import android.util.Log
 import lamginx.reartama.BuildConfig
-import lamginx.reartama.IRearEvents
 import lamginx.reartama.IRearService
 import lamginx.reartama.Panel
 import lamginx.reartama.rear.SurfaceDump.Where
@@ -13,8 +12,8 @@ import kotlin.system.exitProcess
 
 /**
  * Runs inside Shizuku's shell-privileged process (uid 2000) and keeps the pet's window on the
- * rear display. Ported from Magic Rear's RearUserService, cut to placement, recovery, the
- * camera and the two rear settings; its comments keep the device findings the logic rests on.
+ * rear display. Ported from Magic Rear's RearUserService, cut to placement, recovery and the
+ * two rear settings; its comments keep the device findings the logic rests on.
  */
 class RearUserService : IRearService.Stub {
 
@@ -52,8 +51,6 @@ class RearUserService : IRearService.Stub {
      */
     @Volatile private var dozing = false
 
-    @Volatile private var events: IRearEvents? = null
-
     /** place() and ensureOnRear() both place; two at once moved the same task twice and the second threw. */
     private val placing = Any()
 
@@ -67,8 +64,6 @@ class RearUserService : IRearService.Stub {
 
     override fun destroy() {
         keepAlive?.interrupt()
-        stopTouchWatch()
-        stopCameraWatch()
         exitProcess(0)
     }
 
@@ -126,7 +121,6 @@ class RearUserService : IRearService.Stub {
                 return
             }
         }
-        syncTouchWatch()
     }
 
     override fun hide() {
@@ -134,16 +128,16 @@ class RearUserService : IRearService.Stub {
         // ACTION_FINISH is the app's to send (ShizukuBridge.hide).
         hiddenOnPurpose = true
         placedDisplayId = -1
-        syncTouchWatch()
         // A hidden window is one nobody wants back: the keep-alive would otherwise read the
         // empty rear as "taken" and re-place it within a tick.
         keepAlive?.interrupt()
         keepAlive = null
+        setRearTimeout(STOCK_REAR_TIMEOUT_MS)
     }
 
     override fun setDozing(dozing: Boolean) {
         this.dozing = dozing
-        syncTouchWatch()
+        if (keepAlive != null) syncRearTimeout()
         Log.i(TAG, if (dozing) "standing down — the window is asleep on purpose" else "resuming")
     }
 
@@ -153,6 +147,9 @@ class RearUserService : IRearService.Stub {
      */
     override fun wakeOwn(displayId: Int): Boolean {
         if (otherBuildOnTop(displayId)) return false
+        // Already lit: nothing to do, and the injected WAKEUP key would count as user activity,
+        // restarting HyperOS's rear timeout on every notification so the rear never times out.
+        if (rearLit(displayId) == true) return true
         wake(displayId)
         return true
     }
@@ -162,7 +159,6 @@ class RearUserService : IRearService.Stub {
         // by definition. Not gated on `dozing`: that would make the notification that wakes a
         // dozing window the one thing that cannot.
         dozing = false
-        syncTouchWatch()
         // Required, for a placement that is to end lit. The activity may be created on display
         // 0, where the screen is already on, so FLAG_TURN_SCREEN_ON has nothing to act on;
         // without this the task is placed and focused but the rear stays state=OFF.
@@ -196,6 +192,7 @@ class RearUserService : IRearService.Stub {
         val lightIt = PlaceLight.wake(light, rearLit(displayId), dozing)
         hiddenOnPurpose = false
         lastPayload = payload
+        setRearTimeout(PET_REAR_TIMEOUT_MS)
         startKeepAlive(displayId)
         // The cheap path — already placed, just push new numbers — must ALSO require that the
         // window is genuinely composited. Checking only "same display and the task exists" is
@@ -204,7 +201,6 @@ class RearUserService : IRearService.Stub {
         if (placedDisplayId == displayId && taskId() > 0 && panelWhere() == Where.REAR) {
             // Already up: only a light request wakes it, and a recovery never does.
             if (lightIt) wake(displayId)
-            syncTouchWatch()
             return
         }
         // Straight onto the rear display first: the manifest's miui.rear.policy makes HyperOS
@@ -242,40 +238,6 @@ class RearUserService : IRearService.Stub {
         }
         placedDisplayId = displayId
         if (lightIt) wake(displayId) else Log.i(TAG, "placed on display $displayId — the rear left dark, as it was")
-        syncTouchWatch()
-    }
-
-    // -- camera ----------------------------------------------------------------------------
-
-    /**
-     * Launch the system camera onto the rear display.
-     *
-     * The component and flags are MIUI's own, read off a live trace of opening the rear camera
-     * by hand: com.xiaomi.subscreencenter starts com.android.camera/.Camera with these flags and
-     * no extras, and the camera then brings up its own companion UI on the front by itself.
-     * Launching straight at the rear works for the camera where it does not for this app's own
-     * window, because the restriction is on the caller, not the display; from shell uid it is
-     * simply allowed. The window is not dismissed first: the camera stacks on top of it, and
-     * closing the camera reveals it again (measured, not assumed).
-     *
-     * A NAMED action rather than "run this component": this runs at shell uid, and one camera
-     * is a feature where an arbitrary component is a lever.
-     */
-    override fun openCamera(displayId: Int): Boolean {
-        if (displayId < 0) return false
-        val out = exec("am start --display $displayId -f $CAMERA_FLAGS -n $CAMERA_COMPONENT")
-        val ok = !out.contains("Error", ignoreCase = true)
-        if (!ok) Log.w(TAG, "camera launch refused: ${out.take(200)}")
-        if (ok) {
-            cameraLaunched = true
-            cameraWasOnTop = false
-            cameraLaunchedAt = android.os.SystemClock.elapsedRealtime()
-            // NO TAP BY THE LENSES (the owner, 2026-11-16): a swipe in from the right edge or a
-            // pull from the bottom closes it. Its fingers are read even with the window asleep
-            // under it ([touchWanted]).
-            syncTouchWatch()
-        }
-        return ok
     }
 
     /** The front-screen text box, started on display 0 from shell uid so the background-start rules do not stop it. */
@@ -287,252 +249,13 @@ class RearUserService : IRearService.Stub {
     }
 
     /**
-     * The camera we started, and whether we have yet seen it in front of the window.
-     *
-     * NOTHING EVER CLOSED IT. The camera was left on the rear: dismissing it takes its UI away
-     * and hands the display back, but the process stays resident with its task still stacked
-     * under the window. The pair of flags is what makes closing it safe: the window on top is
-     * not on its own evidence the camera is finished with, since it is on top for the whole
-     * time before the camera has come up too. Only a window on top AFTER the camera was seen in
-     * front of it means the user has closed it.
+     * A camera has the rear's focus now — the one the window opened, or the user's: in front of
+     * the window on purpose.
+     * Includes the gallery the camera opens by itself for the picture just taken (measured
+     * 2026-11-16), and the rear half of a camera opened on the front ([FocusDump.cameraHoldsRear]).
      */
-    @Volatile private var cameraLaunched = false
-    @Volatile private var cameraWasOnTop = false
-
-    /**
-     * When [cameraLaunched] was set (elapsedRealtime ms: the camera's clocks run on through deep
-     * sleep, which uptime does not): a launch never seen in front is forgotten after
-     * [CAMERA_UNSEEN_MS].
-     */
-    @Volatile private var cameraLaunchedAt = 0L
-
-    /** The camera we opened has the rear's focus now: in front of the window because we put it there. */
     private fun cameraInFront(displayId: Int): Boolean =
-        cameraLaunched && FocusDump.focusedPackage(exec(FOCUS_CMD), displayId) in CAMERA_FRONTS
-
-    /**
-     * What is in front of the window because the camera is: the camera, and the gallery it opens
-     * by itself for the picture just taken (measured 2026-11-16: ExternalPhotoPageActivity
-     * started by the camera three seconds after it opened, and the keep-alive re-placed the
-     * window over it).
-     */
-    private val CAMERA_FRONTS = setOf(CAMERA_PACKAGE, "com.miui.gallery")
-
-    /** The camera is (as far as we know) the rear's top app, bounded in time so a close nobody saw cannot hold forever. */
-    private fun cameraUp() = cameraLaunched &&
-        android.os.SystemClock.elapsedRealtime() - cameraLaunchedAt < CAMERA_WATCH_MS
-
-    /** Seen in front: the window is covered, said once. */
-    private fun markCameraSeen() {
-        if (!cameraLaunched || cameraWasOnTop) return
-        cameraWasOnTop = true
-    }
-
-    /**
-     * The window in front, and the camera we launched never seen ahead of it for
-     * [CAMERA_UNSEEN_MS]: opened and closed between two ticks, or closed by its own Back.
-     *
-     * NOT SEEN IS NOT GONE. Opened and Backed out of inside one tick (1.3 s, seen 2026-10-30:
-     * Xiaomi's edge Back, which the camera answers by moving its own task back) left both its
-     * tasks alive — the front-screen half waiting on the front the next time the phone was
-     * turned over. So a camera with tasks still stacked is closed as a seen one is
-     * ([closeCamera]); with none, there is nothing to do.
-     */
-    private fun forgetUnseenCamera() {
-        if (!cameraLaunched || cameraWasOnTop) return
-        if (android.os.SystemClock.elapsedRealtime() - cameraLaunchedAt < CAMERA_UNSEEN_MS) return
-        if (StackList.taskIdsOf(exec("am stack list"), CAMERA_PACKAGE).isNotEmpty()) {
-            Log.i(TAG, "camera: never seen in front, but its tasks are still there — closing it")
-            closeCamera()
-            return
-        }
-        Log.i(TAG, "camera: launched but never seen in front, and the window is — forgotten")
-        cameraLaunched = false
-        syncTouchWatch()
-        runCatching { events?.onCameraClosed() }
-    }
-
-    /**
-     * The camera was closed on the rear: both its halves go, then its process.
-     *
-     * THE FRONT HALF STAYED. The camera opened on the rear brings up a companion on the front
-     * (MainScreenSelfieActivity, a task of its own), and closing the camera on the rear does not
-     * always take it along: measured on OS4.0.5.0, when the camera leaves the rear by moving its
-     * own task back rather than through our Back, the companion stays focused on the front, and
-     * that kept the process foreground, so the `am kill` below declined and the camera was
-     * waiting on the front the next time the phone was turned over. Its tasks are removed first
-     * — the same as swiping them away in recents, which ends a recording the way Home does —
-     * and with no task left nothing is foreground any more.
-     *
-     * `am kill` rather than `am force-stop` after that: kill declines to touch a process the
-     * system considers foreground, so a recording still being written out keeps its process.
-     * Getting this wrong costs somebody their video; too gently costs one resident process.
-     */
-    private fun closeCamera() {
-        cameraLaunched = false
-        cameraWasOnTop = false
-        val tasks = StackList.taskIdsOf(exec("am stack list"), CAMERA_PACKAGE)
-        Log.i(TAG, "camera dismissed and the window is back — removing its tasks $tasks and releasing it")
-        for (task in tasks) exec("am stack remove $task")
-        exec("am kill $CAMERA_PACKAGE")
-        syncTouchWatch()
-        runCatching { events?.onCameraClosed() }
-    }
-
-    private val cameraWorker by lazy {
-        java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-            Thread({
-                try { r.run() } catch (e: Throwable) { Log.e(TAG, "a shell worker (camera) failed", e) }
-            }, "rear-camera").apply { isDaemon = true }
-        }
-    }
-
-    private fun stopCameraWatch() {
-        runCatching { cameraWorker.shutdownNow() }
-    }
-
-    /**
-     * The camera we opened closed from the rear by a pull or a swipe: Back to it, and its task
-     * gone if Back is not enough ([sendCameraBack]). Off the touch reader.
-     */
-    private fun closeCameraFromBack(why: String) {
-        Log.i(TAG, "camera close: $why")
-        runCatching { cameraWorker.execute { sendCameraBack(rearDisplay()) } }
-    }
-
-    /**
-     * Back to the camera if it has the rear's focus. False when the watch is over — the window
-     * has the focus again, so the camera is gone. Anything else in focus, a system warning say,
-     * gets no Back and the watch goes on.
-     */
-    private fun sendCameraBack(displayId: Int): Boolean {
-        val before = exec(FOCUS_CMD)
-        val focused = FocusDump.focusedPackage(before, displayId)
-        // The camera this Back is for: its task, and which opening of it this is.
-        val backTask = FocusDump.focusedTask(before, displayId)
-        val backLaunch = cameraLaunchedAt
-        if (focused != CAMERA_PACKAGE) {
-            val over = focused == PKG
-            Log.i(TAG, "camera close: display $displayId has $focused in focus, not the camera — no Back" +
-                if (over) "; the window is back, the watch ends" else "; still watching")
-            // The camera is over: released if it was seen up, else only forgotten.
-            if (over) { if (cameraWasOnTop) closeCamera() else { cameraLaunched = false; syncTouchWatch() } }
-            return !over
-        }
-        Log.i(TAG, "camera close: Back to display $displayId")
-        exec("input -d $displayId keyevent KEYCODE_BACK")
-        // Seen in front, so the window coming back next releases its process.
-        if (cameraLaunched) markCameraSeen()
-        // AND IF BACK WAS NOT ENOUGH, THE TASK GOES. The camera decides what Back does: its
-        // pocket warning takes it, so does a recording it stops first. If it still has the
-        // display a moment later its task is removed — the same as swiping it away in recents:
-        // the activity is paused, stopped and destroyed, a recording finishes the way it does
-        // when Home is pressed, and the front-screen half goes with it.
-        guarded {
-            try { Thread.sleep(BACK_SETTLE_MS) } catch (_: InterruptedException) { return@guarded }
-            val dump = exec(FOCUS_CMD)
-            if (FocusDump.focusedPackage(dump, displayId) != CAMERA_PACKAGE) return@guarded
-            val task = FocusDump.focusedTask(dump, displayId) ?: return@guarded
-            // ONLY THE CAMERA THE BACK WAS SENT TO. Closed and opened again inside this wait, the
-            // camera in focus is the NEW one, and it was removed a fraction of a second after it
-            // opened (the owner, 2026-11-16: "it dismisses itself after half a second").
-            if (task != backTask || cameraLaunchedAt != backLaunch) {
-                Log.i(TAG, "camera close: the camera in focus is not the one Back was sent to (opened again) — left alone")
-                return@guarded
-            }
-            Log.i(TAG, "camera close: still up after Back — removing its task $task")
-            exec("am stack remove $task")
-        }.apply { isDaemon = true; name = "camera-close-settle"; start() }
-        return true
-    }
-
-    // -- the rear touchscreen --------------------------------------------------------------
-
-    private val touchWatch = java.util.concurrent.atomic.AtomicReference<Process?>(null)
-    private val touchLock = Any()
-    @Volatile private var rearTouch: Triple<String, Int, Int>? = null
-
-    /** No rear touchscreen found: not asked again before this uptime. */
-    @Volatile private var rearTouchRetryAt = 0L
-    private var warnedNoRearTouch = false
-
-    private fun touchWanted() = placedDisplayId >= 0 && (!dozing || cameraUp())
-
-    /** The watch running if and only if [touchWanted]. Any thread. */
-    private fun syncTouchWatch() = synchronized(touchLock) {
-        val running = touchWatch.get()?.isAlive == true
-        when {
-            touchWanted() && !running -> startTouchWatch()
-            !touchWanted() && running -> stopTouchWatch()
-        }
-    }
-
-    /** Under [touchLock]. */
-    private fun startTouchWatch() {
-        stopTouchWatch()
-        val device = rearTouch ?: run {
-            if (android.os.SystemClock.uptimeMillis() < rearTouchRetryAt) return
-            RearTouchDevice.find(exec("getevent -pl")).also { d ->
-                if (d != null) rearTouch = d
-                else {
-                    rearTouchRetryAt = android.os.SystemClock.uptimeMillis() + TOUCH_RETRY_MS
-                    if (!warnedNoRearTouch) {
-                        warnedNoRearTouch = true
-                        Log.w(TAG, "no rear touchscreen in getevent — the camera closes from the front only")
-                    }
-                }
-            }
-        } ?: return
-        val (path, maxX, maxY) = device
-        val proc = try {
-            ProcessBuilder("sh", "-c", "exec getevent $path").redirectErrorStream(true).start()
-        } catch (e: Exception) { Log.w(TAG, "getevent failed: ${e.message}"); return }
-        touchWatch.set(proc)
-        // Its pull band starts where this rear's lenses end, in panel units.
-        val gestures = CameraGestures(geometry.cutoutUnits)
-        guarded {
-            val touches = RearTouches(maxX, maxY)
-            val startedAt = android.os.SystemClock.uptimeMillis()
-            var seen = 0
-            try {
-                proc.inputStream.bufferedReader().useLines { lines ->
-                    for (line in lines) {
-                        val now = android.os.SystemClock.uptimeMillis()
-                        for (e in touches.feed(line, now)) {
-                            seen++
-                            if (!cameraUp()) continue
-                            when (gestures.feed(e)) {
-                                CameraGestures.Close.PULL -> closeCameraFromBack("a pull from the bottom")
-                                CameraGestures.Close.BACK -> closeCameraFromBack("a swipe in from the edge")
-                                CameraGestures.Close.NONE -> Unit
-                            }
-                        }
-                    }
-                }
-            } catch (_: java.io.IOException) {
-                // The stream closing under us is how stopTouchWatch() ends this.
-            } catch (e: Throwable) {
-                Log.w(TAG, "touch watch stopped", e)
-            } finally {
-                runCatching { proc.destroy() }
-                val lived = android.os.SystemClock.uptimeMillis() - startedAt
-                // A watch that ended at once, or read nothing, may have had a stale device path
-                // (input devices renumber): the next start asks getevent again.
-                if (lived < TOUCH_SHORT_LIFE_MS || seen == 0) rearTouch = null
-                // Not respawned at once after a quick death, so a getevent that cannot run is not
-                // restarted in a loop: the keep-alive tick does it.
-                if (touchWatch.compareAndSet(proc, null)) {
-                    Log.w(TAG, "the touch watch died after $lived ms, $seen events")
-                    if (lived >= TOUCH_SHORT_LIFE_MS) syncTouchWatch()
-                }
-            }
-        }.apply { isDaemon = true; name = "rear-touches"; start() }
-    }
-
-    private fun stopTouchWatch() {
-        val proc = touchWatch.getAndSet(null) ?: return
-        runCatching { proc.destroy() }
-    }
+        FocusDump.cameraHoldsRear(exec(FOCUS_CMD), displayId, MAIN_DISPLAY_ID)
 
     // -- recovery --------------------------------------------------------------------------
 
@@ -590,45 +313,6 @@ class RearUserService : IRearService.Stub {
         }
     }
 
-    /**
-     * The rear display as it really is (RearGeometry). Read the first time anything needs it and
-     * kept: display 1 as the window manager has it first, `dumpsys display`'s device line for
-     * what that does not say and for the density, the 17 Pro's for the rest. Kept only once a
-     * source has said its size (RearGeometry.known): with neither read, the 17 Pro's stands in
-     * and the rear is asked again after [GEOMETRY_RETRY_MS].
-     */
-    private val geometry: RearGeometry
-        get() {
-            knownGeometry?.let { return it }
-            val now = android.os.SystemClock.uptimeMillis()
-            fallbackGeometry?.takeIf { now < geometryRetryAt }?.let { return it }
-            synchronized(geometryLock) {
-                knownGeometry?.let { return it }
-                fallbackGeometry?.takeIf { now < geometryRetryAt }?.let { return it }
-                val display = runCatching {
-                    context?.getSystemService(android.hardware.display.DisplayManager::class.java)
-                        ?.getDisplay(Panel.DISPLAY_ID)?.let(RearGeometry::reading)
-                }.onFailure { Log.w(TAG, "rear geometry: display ${Panel.DISPLAY_ID} unreadable: ${it.message}") }.getOrNull()
-                val dump = runCatching {
-                    rearPhysicalId()?.let { DisplayDump.device(exec("dumpsys display | grep 'DisplayDeviceInfo'"), it) }
-                }.getOrNull()
-                val g = RearGeometry.resolve(display, dump)
-                val known = RearGeometry.known(display, dump)
-                if (known || fallbackGeometry == null) {
-                    Log.i(TAG, "rear geometry: ${g.widthPx}x${g.heightPx}, lenses to x ${g.cutoutPx}, corner ${g.cornerPx}, " +
-                        "${g.dpi} dpi — display said $display, dumpsys $dump" +
-                        if (known) "" else " — neither said its size: the 17 Pro's for now, asked again later")
-                }
-                if (known) knownGeometry = g
-                else { fallbackGeometry = g; geometryRetryAt = now + GEOMETRY_RETRY_MS }
-                return g
-            }
-        }
-    @Volatile private var knownGeometry: RearGeometry? = null
-    @Volatile private var fallbackGeometry: RearGeometry? = null
-    @Volatile private var geometryRetryAt = 0L
-    private val geometryLock = Any()
-
     /** The rear display's physical id, once read. It belongs to the panel, so it never changes. */
     @Volatile private var knownRearId: String? = null
     private var warnedNoRearId = false
@@ -682,8 +366,6 @@ class RearUserService : IRearService.Stub {
     }
     @Volatile private var otherBuildSeen = false
 
-    private fun rearDisplay() = placedDisplayId.takeIf { it >= 0 } ?: Panel.DISPLAY_ID
-
     /** Single-quote for `sh -c`, escaping embedded single quotes. */
     private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 
@@ -696,6 +378,31 @@ class RearUserService : IRearService.Stub {
         val v = value.coerceIn(1, 255)
         // Manual first, or an automatic mode would take the value straight back.
         exec("[ \"$(settings get secure sub_display_screen_brightness_mode)\" = 0 ] || settings put secure sub_display_screen_brightness_mode 0; settings put system sub_display_screen_brightness $v")
+    }
+
+    override fun setRearBrightnessAuto(auto: Boolean) {
+        exec("settings put secure sub_display_screen_brightness_mode ${if (auto) 1 else 0}")
+    }
+
+    /**
+     * HyperOS's own rear timeout (PowerManagerServiceImpl reads it for the rear's power group):
+     * bright, then DIM for the last 30% of it (at most 18 s, AOSP's dim rule), then the rear
+     * dozes. The pet's while it is placed; HyperOS's stock ten seconds again once hidden.
+     * Game mode rewrites it (30 s / 10 s), so it is put back on every keep-alive tick.
+     */
+    /**
+     * The placed window's timeout: the pet's, or the short one while it is asleep on purpose
+     * (the Settings menu's sleep), so the display it dimmed goes off by itself soon after.
+     */
+    private fun syncRearTimeout() {
+        if (!hiddenOnPurpose) setRearTimeout(if (dozing) SLEEP_REAR_TIMEOUT_MS else PET_REAR_TIMEOUT_MS)
+    }
+
+    private fun setRearTimeout(ms: Int) {
+        val cur = exec("settings get system $REAR_TIMEOUT_KEY").trim().toIntOrNull()
+        if (cur == ms) return
+        exec("settings put system $REAR_TIMEOUT_KEY $ms")
+        Log.i(TAG, "rear timeout $cur -> $ms ms")
     }
 
     override fun removeXiaomiRearApp(): Boolean {
@@ -725,10 +432,6 @@ class RearUserService : IRearService.Stub {
         val lifted = exec("pm unsuspend --user 0 ${Panel.XIAOMI_REAR_APP}")
         Log.i(TAG, "unsuspend ${Panel.XIAOMI_REAR_APP}: $lifted")
         return out.contains("installed for user", ignoreCase = true) || out.contains("Success")
-    }
-
-    override fun setEvents(events: IRearEvents?) {
-        this.events = events
     }
 
     // -- the keep-alive --------------------------------------------------------------------
@@ -766,14 +469,16 @@ class RearUserService : IRearService.Stub {
             while (!Thread.currentThread().isInterrupted) {
                 try {
                     Thread.sleep(KEEPALIVE_MS)
-                    // The touch watch's safety net: a getevent that died is restarted here.
-                    syncTouchWatch()
+                    syncRearTimeout()
                     // NOTHING TO RECOVER ON A DISPLAY THAT IS OFF ON PURPOSE. Every reading
                     // below is about where the window is composited, and a dark display
                     // composites nothing of ours and often something of MIUI's — which reads as
                     // "taken" and gets the window re-placed, and re-placing wakes it. The window
                     // woke itself ten seconds after every deliberate sleep before this.
                     if (dozing) continue
+                    // The same for a rear HyperOS's own timeout put to sleep: nothing of ours is
+                    // composited on it, and its always-on display reads as "taken".
+                    if (rearLit(displayId) == false) continue
                     // ONE reading per tick: each call is a full `dumpsys SurfaceFlinger`.
                     when (panelWhere()) {
                         // Definitely on the main display: a move is enough, and cheap and
@@ -785,15 +490,11 @@ class RearUserService : IRearService.Stub {
                         // top — so it needs the full placement. This is the case that had no
                         // branch: HyperOS puts its own rear-screen launcher up and our window
                         // goes on existing behind it, every check reporting health.
-                        Where.DISPLACED -> {
-                            // If we put the camera there, note that it actually arrived.
-                            markCameraSeen()
-                            // THE CAMERA WE OPENED IS NOT A STRANGER: re-placing the window
-                            // over it closed it ("it dismisses itself after 5-10 seconds",
-                            // the owner, 2026-11-16; measured: opened 02:41:21.307, re-placed
-                            // 21.942). Anything else in front is what this branch is for.
-                            if (!cameraInFront(displayId)) replace(displayId, "rear display taken")
-                        }
+                        // THE CAMERA THE WINDOW OPENED IS NOT A STRANGER: re-placing the window
+                        // over it closed it ("it dismisses itself after 5-10 seconds", the
+                        // owner, 2026-11-16; measured: opened 02:41:21.307, re-placed 21.942).
+                        // Anything else in front is what this branch is for.
+                        Where.DISPLACED -> if (!cameraInFront(displayId)) replace(displayId, "rear display taken")
 
                         // Composited nowhere AND no task: genuinely gone, relaunch. The task
                         // check is what makes this safe — "composited nowhere" on its own is
@@ -801,12 +502,7 @@ class RearUserService : IRearService.Stub {
                         // every screen-off into an `am start` on display 0.
                         Where.NOWHERE -> if (taskId() <= 0) replace(displayId, "no window and no task")
 
-                        // Back in front, and the camera was ahead of us until now: somebody
-                        // closed it. Nothing else did.
-                        Where.REAR -> {
-                            adoptPlaced(displayId, "keep-alive")
-                            if (cameraLaunched && cameraWasOnTop) closeCamera() else forgetUnseenCamera()
-                        }
+                        Where.REAR -> adoptPlaced(displayId, "keep-alive")
                     }
                 } catch (e: InterruptedException) {
                     return@guarded
@@ -855,9 +551,6 @@ class RearUserService : IRearService.Stub {
         /** After a direct start on the rear display, before believing it took. */
         const val DIRECT_START_SETTLE_MS = 1_200L
 
-        /** The rear's size unread: how long the 17 Pro's stands in before it is asked again. */
-        const val GEOMETRY_RETRY_MS = 60_000L
-
         /**
          * Tail of the 17 Pro's rear panel physical display id (local:4630946949513469332). Only
          * the fallback, for when [rearPhysicalId] cannot read the real one.
@@ -870,6 +563,13 @@ class RearUserService : IRearService.Stub {
          * number is a trade against how long a failure is visible, not against battery.
          */
         const val KEEPALIVE_MS = 6_000L
+        const val REAR_TIMEOUT_KEY = "subscreen_display_time"
+        /** The pet's rear timeout: five minutes, the last 18 s of it dim. */
+        const val PET_REAR_TIMEOUT_MS = 5 * 60_000
+        /** While the window is asleep on purpose: off 18 s after the last touch. */
+        const val SLEEP_REAR_TIMEOUT_MS = 18_000
+        /** HyperOS's own default (PowerManagerServiceImpl.DEFAULT_SCREEN_OFF_TIMEOUT_REAR_DISPLAY). */
+        const val STOCK_REAR_TIMEOUT_MS = 10_000
 
         /** The shortest gap between two full rebuilds. See [replace]. */
         const val REPLACE_COOLDOWN_MS = 15_000L
@@ -877,29 +577,8 @@ class RearUserService : IRearService.Stub {
         /** Corrective moves to try before evicting a window stuck on the main display. */
         const val MAX_STRAND_STRIKES = 3
 
-        /** No rear touchscreen found: how long before getevent is asked again. */
-        const val TOUCH_RETRY_MS = 60_000L
-
-        /** A touch watch that ends sooner than this is suspect: its device path is asked again. */
-        const val TOUCH_SHORT_LIFE_MS = 1_000L
-
-        /** MIUI's camera, and the exact flags its own sub-screen launcher uses. */
-        const val CAMERA_COMPONENT = "com.android.camera/.Camera"
-
-        /** The same app, without the component, for releasing it again. */
-        const val CAMERA_PACKAGE = "com.android.camera"
-
-        /** NEW_TASK | SINGLE_TOP | EXCLUDE_FROM_RECENTS | RESET_TASK_IF_NEEDED | CLEAR_TASK */
-        const val CAMERA_FLAGS = "0x30a08000"
-
-        /** The longest a camera is held to be up, in case its end is never seen. */
-        const val CAMERA_WATCH_MS = 30 * 60_000L
-
-        /** How long Back gets to close the camera before its task is removed instead. */
-        const val BACK_SETTLE_MS = 900L
-
-        /** A camera launch not seen in front of the window by then, with the window in front, is over. */
-        const val CAMERA_UNSEEN_MS = 5_000L
+        /** The front screen. */
+        const val MAIN_DISPLAY_ID = 0
 
         /** A cheap targeted read: `dumpsys window` in full is megabytes. */
         const val FOCUS_CMD = "dumpsys window displays | grep -E 'mDisplayId=|mFocusedApp='"

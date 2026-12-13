@@ -17,6 +17,8 @@ data class PetConfig(
     val weatherCity: String? = null,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.C,
     val rearBrightness: Int? = null,
+    /** HyperOS's automatic rear brightness; [rearBrightness] applies only when this is off. */
+    val rearBrightnessAuto: Boolean = true,
     val lastFixLat: Double? = null,
     val lastFixLon: Double? = null,
     val rearUiScale: Float = UI_SCALE_DEFAULT,

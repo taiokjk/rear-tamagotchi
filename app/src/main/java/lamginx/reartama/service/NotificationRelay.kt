@@ -17,6 +17,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Parcelable
 import android.os.PowerManager
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -107,7 +108,7 @@ class NotificationRelay : NotificationListenerService() {
         if (verdict == NotificationAlert.Verdict.WAKE) {
             sendBroadcast(Intent(ACTION_WAKE_REAR).setPackage(packageName))
         }
-        val notice = NoticePrivacy.redact(held, lockedNow())
+        val notice = NoticePrivacy.redact(held, lockedNow(), allowPrivateOnLock())
         runCatching {
             sendBroadcast(
                 Intent(RearActivity.ACTION_NOTIFICATION).setPackage(packageName)
@@ -137,7 +138,8 @@ class NotificationRelay : NotificationListenerService() {
     private fun sendActive() {
         runCatching { activeNotifications }.getOrNull()?.let { all -> book.prune(all.map { it.key }.toSet()) }
         val locked = lockedNow()
-        val notices = NoticeSelection.forCarousel(book.all().map { NoticePrivacy.redact(it, locked) })
+        val allowPrivate = allowPrivateOnLock()
+        val notices = NoticeSelection.forCarousel(book.all().map { NoticePrivacy.redact(it, locked, allowPrivate) })
         runCatching {
             sendBroadcast(
                 Intent(RearActivity.ACTION_NOTIFICATIONS_ACTIVE).setPackage(packageName)
@@ -155,6 +157,20 @@ class NotificationRelay : NotificationListenerService() {
             keyguardSecure = kg?.isKeyguardSecure == true,
             interactive = interactive,
         )
+    }
+
+    /**
+     * The lock screen's "show all notification content" (Settings.Secure, readable by apps). Not
+     * readable, or "hide sensitive content": false, so private notices stay hidden while locked.
+     */
+    private fun allowPrivateOnLock(): Boolean = runCatching {
+        Settings.Secure.getInt(contentResolver, LOCK_SCREEN_ALLOW_PRIVATE, 0) != 0
+    }.getOrDefault(false)
+
+    private fun channelVisibilityOverride(key: String): Int {
+        val ranking = Ranking()
+        val ranked = runCatching { currentRanking?.getRanking(key, ranking) }.getOrNull() == true
+        return if (ranked) ranking.lockscreenVisibilityOverride else NoticePrivacy.NO_OVERRIDE
     }
 
     private fun verdict(sbn: StatusBarNotification, seenBefore: Boolean): NotificationAlert.Verdict {
@@ -211,7 +227,8 @@ class NotificationRelay : NotificationListenerService() {
             lines = lines(n),
             postedAt = sbn.postTime,
         ).let { if (hasIcon) it else it.copy(icon = "") }
-        return Held(notice, n.visibility, publicTitle, publicText)
+        val visibility = NoticePrivacy.effectiveVisibility(n.visibility, channelVisibilityOverride(sbn.key))
+        return Held(notice, visibility, publicTitle, publicText)
     }
 
     /** InboxStyle lines, else a messaging conversation's latest messages, else the big text. */
@@ -336,6 +353,8 @@ class NotificationRelay : NotificationListenerService() {
 
     companion object {
         private const val TAG = "ReartamaRelay"
+        /** Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS (hidden constant). */
+        private const val LOCK_SCREEN_ALLOW_PRIVATE = "lock_screen_allow_private_notifications"
 
         // Notification.EXTRA_BUILDER_APPLICATION_INFO is @hide; its value is part of the stable extras.
         private const val EXTRA_BUILDER_APPLICATION_INFO = "android.appInfo"

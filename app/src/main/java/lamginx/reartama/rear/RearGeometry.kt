@@ -12,10 +12,9 @@ import kotlin.math.roundToInt
  * web/phone/geometry.js and need a device check). Read once — the rear's size does not change — and the one place the shell takes
  * any of it from.
  *
- * TWO SPACES, and this is the bridge. Everything a finger meets — the camera-close gestures — is
- * laid out in PANEL UNITS, the 17 Pro's 904x572, and stretched to the display per axis ([fitX],
- * [fitY]); the raw touchscreen comes in already in them (RearTouches). Everything that is the
- * display's own is in real pixels from here.
+ * TWO SPACES, and this is the bridge. PANEL UNITS are the 17 Pro's 904x572, stretched to the
+ * display per axis ([fitX], [fitY]). Everything that is the display's own is in real pixels
+ * from here.
  */
 data class RearGeometry(val widthPx: Int, val heightPx: Int, val cutoutPx: Int, val cornerPx: Int, val dpi: Int) {
 

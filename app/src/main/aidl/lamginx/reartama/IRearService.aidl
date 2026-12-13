@@ -1,7 +1,5 @@
 package lamginx.reartama;
 
-import lamginx.reartama.IRearEvents;
-
 /** Runs inside Shizuku's shell-privileged process (uid 2000). */
 interface IRearService {
     // Shizuku-reserved destroy transaction id.
@@ -37,12 +35,6 @@ interface IRearService {
     boolean ensureOnRear(int displayId) = 6;
 
     /**
-     * Put the system camera on [displayId]. A NAMED action rather than "run this component":
-     * this runs at shell uid, and one camera is a feature where an arbitrary component is a lever.
-     */
-    boolean openCamera(int displayId) = 7;
-
-    /**
      * The window has deliberately let its display go dark. Stand down until told otherwise:
      * a deliberate sleep and a shoved-aside window look identical from here, and re-placing
      * wakes the display.
@@ -60,14 +52,13 @@ interface IRearService {
     int rearBrightness() = 12;
     void setRearBrightness(int value) = 13;
 
+    // HyperOS's rear brightness mode, sub_display_screen_brightness_mode: 1 automatic, 0 manual.
+    void setRearBrightnessAuto(boolean auto) = 17;
+
     /**
      * Start the app's own TextEntryActivity on the main (front) display. A NAMED action: the
      * component is fixed from this service's own package, and no request data travels in the
      * command (the activity reads it from the app's process).
      */
     boolean openTextEntry() = 16;
-
-    // The app process's ear for what the rear decides. Re-sent by the bridge on every
-    // (re)connect; oneway.
-    oneway void setEvents(IRearEvents events) = 15;
 }

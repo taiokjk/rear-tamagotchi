@@ -7,11 +7,12 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
-import android.os.Handler
+import android.os.Binder
+import android.os.Bundle
 import android.os.IBinder
-import android.os.Looper
+import android.os.Parcel
+import android.os.SystemClock
 import android.util.Log
-import lamginx.reartama.IRearEvents
 import lamginx.reartama.IRearService
 import lamginx.reartama.Panel
 import rikka.shizuku.Shizuku
@@ -40,19 +41,8 @@ class ShizukuBridge(private val context: Context) {
 
     @Volatile private var dozing: Boolean? = null
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-
-    /** The camera opened from the scene is gone and the pet's window is back on top. Main thread. */
-    @Volatile var onCameraClosed: () -> Unit = {}
-
     /** The service just connected: supervision can ask it real questions again. Binder thread. */
     @Volatile var onConnected: () -> Unit = {}
-
-    private val events = object : IRearEvents.Stub() {
-        override fun onCameraClosed() {
-            mainHandler.post { this@ShizukuBridge.onCameraClosed() }
-        }
-    }
 
     /**
      * The binder arrives after the app starts (Shizuku starting later, or being started by the
@@ -84,7 +74,6 @@ class ShizukuBridge(private val context: Context) {
             // A new shell process starts awake (dozing false); only what this process KNOWS is
             // pushed, or its default would overwrite the shell's true while the rear slept.
             dozing?.let { d -> runCatching { service?.setDozing(d) } }
-            runCatching { service?.setEvents(events) }
             pending?.let { (p, light) -> pending = null; place(p, light) }
             if (service != null) onConnected()
         }
@@ -124,16 +113,69 @@ class ShizukuBridge(private val context: Context) {
      * a call finds the service gone.
      */
     private fun bindWhenReachable() {
-        if (status().ready) bind() else { bindWanted = true; armBinderListener() }
+        if (status().ready) bind() else { bindWanted = true; armBinderListener(); requestBinder() }
     }
 
-    /** The service, binding and waiting for it if need be. Blocks: never from the main thread. */
-    fun awaitService(timeoutMs: Long = 6_000): IRearService? {
-        service?.let { return it }
-        bind()
-        val deadline = System.currentTimeMillis() + timeoutMs
+    /**
+     * Asks the Shizuku manager for the server's binder. Shizuku's server pushes it only when the
+     * app's uid starts or a process gains a foreground activity; this main process restarted
+     * under a uid the `:rear` window kept alive, and it has no activity, so it is never pushed
+     * (measured 2026-12-11: no binder for minutes after a restart, every bind "binder haven't
+     * been received"). The manager answers REQUEST_BINDER (rish's route) on [binderReceiver].
+     */
+    private fun requestBinder() {
+        if (pingShizuku()) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBinderRequest < BINDER_REQUEST_GAP_MS) return
+        lastBinderRequest = now
         try {
-            while (service == null && System.currentTimeMillis() < deadline) Thread.sleep(100)
+            context.sendBroadcast(
+                Intent(ACTION_REQUEST_BINDER)
+                    .setPackage(SHIZUKU_MANAGER)
+                    .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                    .putExtra("data", Bundle().apply { putBinder("binder", binderReceiver) }),
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "could not ask the Shizuku manager for its binder: ${e.message}")
+        }
+    }
+
+    @Volatile private var lastBinderRequest = -BINDER_REQUEST_GAP_MS
+
+    private val binderReceiver = object : Binder() {
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            if (code != 1) return super.onTransact(code, data, reply, flags)
+            val binder = runCatching { data.readStrongBinder() }.getOrNull()
+            if (binder == null || !binder.pingBinder()) {
+                Log.w(TAG, "the Shizuku manager had no live binder to give")
+                lastBinderRequest = -BINDER_REQUEST_GAP_MS
+                return true
+            }
+            if (!pingShizuku()) {
+                Log.i(TAG, "Shizuku binder received from the manager")
+                // Fires the sticky binder listeners: the pending placement and a wanted bind.
+                Shizuku.onBinderReceived(binder, context.packageName)
+            }
+            return true
+        }
+    }
+
+    private fun pingShizuku() = try { Shizuku.pingBinder() } catch (_: Exception) { false }
+
+    /** The service, binding and waiting for it if need be. Blocks: never from the main thread. */
+    fun awaitService(timeoutMs: Long = 6_000, binderWaitMs: Long = timeoutMs): IRearService? {
+        service?.let { return it }
+        var bindAsked = pingShizuku()
+        if (bindAsked) bind() else requestBinder()
+        val start = System.currentTimeMillis()
+        val deadline = start + timeoutMs
+        try {
+            while (service == null && System.currentTimeMillis() < deadline) {
+                Thread.sleep(100)
+                if (!bindAsked && pingShizuku()) { bindAsked = true; bind() }
+                // No Shizuku binder by now: its server is not running, and no bind can follow.
+                if (!bindAsked && System.currentTimeMillis() - start >= binderWaitMs) break
+            }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             return null
@@ -157,6 +199,7 @@ class ShizukuBridge(private val context: Context) {
             Log.w(TAG, "not ready: $s — queuing")
             pending = payload to light
             armBinderListener()
+            requestBinder()
             return
         }
         val svc = service ?: run { pending = payload to light; bind(); return }
@@ -230,14 +273,6 @@ class ShizukuBridge(private val context: Context) {
             .onFailure { Log.w(TAG, "setDozing($value) failed: ${it.message}") }
     }
 
-    /** Opens the system camera on the rear. False when unbound or refused. */
-    fun openCamera(): Boolean {
-        val display = rearDisplayId()
-        val svc = service ?: return false
-        if (display < 0) return false
-        return try { svc.openCamera(display) } catch (e: Exception) { lost("openCamera", e); false }
-    }
-
     /** Starts the front-screen text box. False when unbound or refused. */
     fun openTextEntry(): Boolean {
         val svc = service ?: return false
@@ -275,7 +310,16 @@ class ShizukuBridge(private val context: Context) {
         return try { svc.setRearBrightness(value); true } catch (e: Exception) { lost("rear brightness write", e); false }
     }
 
+    /** HyperOS's automatic rear brightness on or off. Blocks while it binds. */
+    fun setRearBrightnessAuto(auto: Boolean): Boolean {
+        val svc = awaitService() ?: return false
+        return try { svc.setRearBrightnessAuto(auto); true } catch (e: Exception) { lost("rear brightness mode", e); false }
+    }
+
     private companion object {
         const val TAG = "ReartamaBridge"
+        const val SHIZUKU_MANAGER = "moe.shizuku.privileged.api"
+        const val ACTION_REQUEST_BINDER = "rikka.shizuku.intent.action.REQUEST_BINDER"
+        const val BINDER_REQUEST_GAP_MS = 5_000L
     }
 }

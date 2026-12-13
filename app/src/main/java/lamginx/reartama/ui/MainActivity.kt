@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -165,22 +166,36 @@ class MainActivity : Activity() {
         )
 
         content.addView(text("Rear brightness", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) })
+        val brightness = SeekBar(this).apply {
+            max = 254
+            progress = (config.rearBrightness ?: 128).coerceIn(1, 255) - 1
+            isEnabled = shizuku.ready && !config.rearBrightnessAuto
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = Unit
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    val level = (bar?.progress ?: return) + 1
+                    update { it.copy(rearBrightness = level) }
+                    thread { bridge.setRearBrightness(level) }
+                }
+            })
+        }
         content.addView(
-            SeekBar(this).apply {
-                max = 254
-                progress = (config.rearBrightness ?: 128).coerceIn(1, 255) - 1
+            CheckBox(this).apply {
+                this.text = "Auto"
+                isChecked = config.rearBrightnessAuto
                 isEnabled = shizuku.ready
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = Unit
-                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
-                    override fun onStopTrackingTouch(bar: SeekBar?) {
-                        val level = (bar?.progress ?: return) + 1
-                        update { it.copy(rearBrightness = level) }
-                        thread { bridge.setRearBrightness(level) }
-                    }
-                })
+                setOnCheckedChangeListener { _, auto ->
+                    update { it.copy(rearBrightnessAuto = auto) }
+                    brightness.isEnabled = !auto
+                    val level = brightness.progress + 1
+                    // Manual takes the slider's level at once, so unticking never leaves the
+                    // rear at whatever auto had it on.
+                    thread { if (auto) bridge.setRearBrightnessAuto(true) else bridge.setRearBrightness(level) }
+                }
             },
         )
+        content.addView(brightness)
 
         val steps = ((PetConfig.UI_SCALE_MAX - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()
         val scaleAt = { p: Int -> ((PetConfig.UI_SCALE_MIN + p * PetConfig.UI_SCALE_STEP) * 10).roundToInt() / 10f }

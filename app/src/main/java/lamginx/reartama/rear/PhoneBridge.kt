@@ -19,7 +19,12 @@ import lamginx.reartama.service.TextEntry
  * The JS interface `AndroidPhone`: what the pet's world asks of the phone. The page is our own,
  * but the activity is exported, so nothing here trusts its arguments beyond logging them.
  */
-class PhoneBridge(private val context: Context, private val geometry: RearGeometry) {
+class PhoneBridge(
+    private val context: Context,
+    private val geometry: RearGeometry,
+    private val onSleep: () -> Unit = {},
+    private val onOpenCamera: () -> Unit = {},
+) {
     private val cameraThrottle = CameraThrottle()
     private val backup = SaveBackup(File(context.filesDir, "backup"))
 
@@ -33,8 +38,8 @@ class PhoneBridge(private val context: Context, private val geometry: RearGeomet
     @JavascriptInterface
     fun openCamera() {
         if (!cameraThrottle.allow(SystemClock.elapsedRealtime())) return
-        // PetService owns the Shizuku bridge and opens the camera app on the rear display.
-        context.sendBroadcast(Intent(RearActivity.ACTION_OPEN_CAMERA).setPackage(context.packageName))
+        // The window, in front on the rear, starts the camera itself (RearActivity.openCamera).
+        onOpenCamera()
     }
 
     @JavascriptInterface
@@ -87,6 +92,12 @@ class PhoneBridge(private val context: Context, private val geometry: RearGeomet
     fun debugWipeStorage() {
         if (!BuildConfig.DEBUG) return
         Handler(Looper.getMainLooper()).post { WebStorage.getInstance().deleteAllData() }
+    }
+
+    /** The Settings menu's sleep: the window dims and ignores taps until a double tap (RearActivity.beginSleep). */
+    @JavascriptInterface
+    fun sleep() {
+        onSleep()
     }
 
     @JavascriptInterface

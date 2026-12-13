@@ -140,6 +140,21 @@ class NoticeTest {
         assertFalse(NoticePrivacy.mayShowContent(locked = true, visibility = -1))
     }
 
+    @Test fun `lock screen showing all content lets private words through but never secret ones`() {
+        assertTrue(NoticePrivacy.mayShowContent(locked = true, visibility = 0, allowPrivate = true))
+        assertFalse(NoticePrivacy.mayShowContent(locked = true, visibility = -1, allowPrivate = true))
+        assertEquals("secret", NoticePrivacy.redact(held(0), locked = true, allowPrivate = true).title)
+        assertEquals(listOf("l"), NoticePrivacy.redact(held(0), locked = true, allowPrivate = true).lines)
+        assertEquals("", NoticePrivacy.redact(held(-1), locked = true, allowPrivate = true).title)
+    }
+
+    @Test fun `a channel set to hide content lowers the notice's visibility, never raises it`() {
+        assertEquals(0, NoticePrivacy.effectiveVisibility(0, NoticePrivacy.NO_OVERRIDE))
+        assertEquals(-1, NoticePrivacy.effectiveVisibility(0, -1))
+        assertEquals(0, NoticePrivacy.effectiveVisibility(1, 0))
+        assertEquals(-1, NoticePrivacy.effectiveVisibility(-1, 1))
+    }
+
     private fun held(vis: Int, pt: String = "", px: String = "") =
         Held(notice(title = "secret", text = "body", lines = listOf("l")), vis, pt, px)
 

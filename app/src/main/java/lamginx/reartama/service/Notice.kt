@@ -129,16 +129,30 @@ object NoticePrivacy {
 
     /** Notification.VISIBILITY_PUBLIC */
     const val VISIBILITY_PUBLIC = 1
+    /** Notification.VISIBILITY_PRIVATE */
+    const val VISIBILITY_PRIVATE = 0
+    /** NotificationListenerService.Ranking.VISIBILITY_NO_OVERRIDE */
+    const val NO_OVERRIDE = -1000
 
-    fun mayShowContent(locked: Boolean, visibility: Int): Boolean = !locked || visibility == VISIBILITY_PUBLIC
+    /**
+     * Locked, a public notice shows its words. A private one shows them only when the owner chose
+     * "show all notification content" on the lock screen ([allowPrivate], the system setting): the
+     * rear is no more secretive than the lock screen itself. A secret one never does.
+     */
+    fun mayShowContent(locked: Boolean, visibility: Int, allowPrivate: Boolean = false): Boolean =
+        !locked || visibility == VISIBILITY_PUBLIC || (allowPrivate && visibility == VISIBILITY_PRIVATE)
+
+    /** The notification's own visibility, lowered (never raised) by the user's channel setting. */
+    fun effectiveVisibility(visibility: Int, channelOverride: Int): Int =
+        if (channelOverride == NO_OVERRIDE) visibility else minOf(visibility, channelOverride)
 
     /**
      * What may be sent to the rear for [held] right now. Decided at send time, from the lock state
-     * then, because a notice outlives the lock state it arrived in. Locked and not public: the
+     * then, because a notice outlives the lock state it arrived in. Locked and not shown: the
      * app's own public text if it wrote one, else the app name and icon alone.
      */
-    fun redact(held: Held, locked: Boolean): Notice =
-        if (mayShowContent(locked, held.visibility)) {
+    fun redact(held: Held, locked: Boolean, allowPrivate: Boolean = false): Notice =
+        if (mayShowContent(locked, held.visibility, allowPrivate)) {
             // Its own words blank but a public version written: say that rather than nothing.
             val n = held.notice
             if (n.title.isBlank() && n.text.isBlank()) {

@@ -93,11 +93,6 @@ class PetService : Service() {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                RearActivity.ACTION_OPEN_CAMERA -> {
-                    // Not a placement problem, so it skips supervision: second-guessing the
-                    // window's position as the camera is about to cover it would fight it.
-                    scope.launch { safely("open camera") { if (!bridge.openCamera()) Log.w(TAG, "camera did not open on the rear (bridge unbound or refused)") } }
-                }
                 RearActivity.ACTION_TEXT_REQUEST -> {
                     val request = TextEntry.Request.parse(intent.getStringExtra(RearActivity.EXTRA_JSON)) ?: return
                     // One pending request: a newer one replaces an older one, and the box shows it.
@@ -147,7 +142,6 @@ class PetService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
-            addAction(RearActivity.ACTION_OPEN_CAMERA)
             addAction(RearActivity.ACTION_TEXT_REQUEST)
             addAction(RearActivity.ACTION_TEXT_CANCEL)
             addAction(RearActivity.ACTION_TEXT_RESULT)
@@ -170,7 +164,6 @@ class PetService : Service() {
 
         // Supervision runs the moment the shell service connects: a null isAlive() is not an answer.
         bridge.onConnected = { scope.launch { safely("connected supervise") { supervise() } } }
-        bridge.onCameraClosed = { scope.launch { safely("camera closed") { bridge.ensureOnRear() } } }
 
         scope.launch {
             while (isActive) {
@@ -185,7 +178,18 @@ class PetService : Service() {
         val id = bridge.rearDisplayId()
         if (id < 0) { Log.w(TAG, "no rear display on this phone"); return }
         bridge.place(PAYLOAD, id, light)
+        applyRearBrightness()
         scope.launch { delay(PLACED_SETTLE_MS); sendLatestWeather() }
+    }
+
+    /** The user's rear brightness choice, made HyperOS's: automatic, or their manual level. */
+    private fun applyRearBrightness() {
+        val config = ConfigStore.load(this)
+        val level = config.rearBrightness
+        when {
+            config.rearBrightnessAuto -> bridge.setRearBrightnessAuto(true)
+            level != null -> bridge.setRearBrightness(level)
+        }
     }
 
     /** The one supervision pass: is the window up, and on the rear? */
@@ -340,7 +344,6 @@ class PetService : Service() {
 
     override fun onDestroy() {
         bridge.onConnected = {}
-        bridge.onCameraClosed = {}
         displays.unregisterDisplayListener(displayListener)
         runCatching { unregisterReceiver(receiver) }
         scope.cancel()
