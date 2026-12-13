@@ -1925,7 +1925,8 @@ App.definitions = (() => {
                         const pillar = new Object2d({
                             parent,
                             img: 'resources/img/misc/watcher_pillar_01.png',
-                            x: 0,
+                            // 96 wide art: at OLD_X it stands in the room's left corner, beam ending at the right one.
+                            x: PlayArea.OLD_X,
                             y: 0,
                             localZ: 2,
                             z: App.constants.BACKGROUND_Z + 0.3,

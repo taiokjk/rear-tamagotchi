@@ -1301,6 +1301,9 @@ class Activities {
             img: 'resources/img/misc/restaurant_table_01.png',
             x: PlayArea.OLD_X, y: 0, z: App.pet.z + 1,
         })
+        // The chair and table are 96 wide art at PlayArea.OLD_X, so seat/food spots are percents of
+        // that 96 art (not of the wider play area). Returns the left x for an object w wide.
+        const tableX = (percent, w) => PlayArea.shift96(percent / 100 * PlayArea.OLD) - w / 2;
 
         App.pet.stopMove();
         const pet = new TimelineDirector(App.pet);
@@ -1316,9 +1319,9 @@ class Activities {
         waiter.setPosition({x: '-25%', y: '75%'});
 
         pet.setPosition({x: '100%'});
-        await pet.moveTo({x: '80%', speed: 0.025});
+        await pet.moveTo({x: tableX(80, pet.getSize()), speed: 0.025});
 
-        await pet.jumpTo({x:'83%', y: '80%', speed: 0.002})
+        await pet.jumpTo({x: tableX(83, pet.getSize()), y: '80%', speed: 0.002})
         pet.actor.stopMove();
 
         await waiter.moveTo({x: '30%', speed: 0.025});
@@ -1343,7 +1346,7 @@ class Activities {
 
             new Object2d({
                 img: 'resources/img/misc/foam_single.png',
-                x: '65%',
+                x: tableX(65, 25),
                 y: '70%',
                 opacity: 1,
                 scale: 1.5,
@@ -1366,7 +1369,7 @@ class Activities {
                     cellNumber: sprite
                 },
                 scale: 1,
-                x: '65%',
+                x: tableX(65, App.constants.FOOD_SPRITESHEET_DIMENSIONS.cellSize),
                 y: '70%',
                 z: App.pet.z + 1.5,
                 noPreload: true,
@@ -2016,7 +2019,7 @@ class Activities {
         reviverNpc.triggerScriptedState('mild_uncomfortable', App.INF, false, true);
 
         App.pet.triggerScriptedState('moving', 2500, null, true, () => {
-            App.setScene(App.scene.home);
+            App.setScene(App.scene.reviverDen);
             App.handlers.open_underworld_menu();
             App.toggleGameplayControls(true);
 
@@ -2557,7 +2560,9 @@ class Activities {
         id,
     } = {}){
         const tempId = App.handlers.getOutsideActivityId(id);
-        let currentActivityIndex = App.temp[tempId] ?? 1;
+        // App.temp holds the 1-based number of the last place; the first updateSelectedActivity(1) steps
+        // forward onto it, so start one before it.
+        let currentActivityIndex = (App.temp[tempId] ?? 1) - 2;
 
         App.setScene({
             ...scene,
@@ -2580,7 +2585,7 @@ class Activities {
                 onclick: () => {
                     // spawnedGameObjects.forEach(object => object?.removeObject?.())
                     App.drawer.selectObjects('building').forEach(object => object?.removeObject?.());
-                    currentActivityIndex = index - 1;
+                    currentActivityIndex = index + 1;
                     updateSelectedActivity(-1);
                 }
             })))
@@ -2665,7 +2670,8 @@ class Activities {
                 toDespawn?.removeObject?.();
             }
 
-            currentActivityIndex -= offset;
+            // right (+1) goes to the next place number, left (-1) to the previous one
+            currentActivityIndex += offset;
             if(currentActivityIndex > activities.length - 1) currentActivityIndex = 0;
             if(currentActivityIndex < 0) currentActivityIndex = activities.length - 1;
             const currentActivity = activities[currentActivityIndex];
@@ -5180,7 +5186,7 @@ class Activities {
             parent: table,
             localZ: 2,
             img: 'resources/img/misc/cake_01.png',
-            x: 39,
+            x: PlayArea.shift96(39),
             y: 58,
         });
 
@@ -7320,7 +7326,11 @@ class Activities {
         spawnEntities(App.drawer.bounds.width * -1);
         spawnEntities(App.drawer.bounds.width * -2);
 
-        const movingBackgrounds = new Array(2)
+        // The walkway tile is 96 wide but the canvas is wider: tile it by its own width (one extra
+        // tile on each side) so the scrolling path has no gap.
+        const walkwayTileWidth = PlayArea.OLD;
+        const walkwayTileCount = Math.ceil(App.drawer.bounds.width / walkwayTileWidth) + 1;
+        const movingBackgrounds = new Array(walkwayTileCount)
             .fill(true)
             .map((_, i) =>
                 new Object2d({
@@ -7330,7 +7340,7 @@ class Activities {
                     y: 0,
                     z: 0,
                     onDraw: (me) => {
-                        me.x = (globalOffset % App.drawer.bounds.width) + (-i * App.drawer.bounds.width);
+                        me.x = (globalOffset % walkwayTileWidth) + ((1 - i) * walkwayTileWidth);
                     }
                 })
             )

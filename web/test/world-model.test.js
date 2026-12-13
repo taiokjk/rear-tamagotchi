@@ -107,7 +107,7 @@ test('every layout places every object, with a known size', () => {
         }
     }
     for (const [file, entry] of Object.entries(M.LAYOUTS)) {
-        for (const kind of Object.keys(entry)) assert.ok(ALL.includes(kind), `${file}: unknown object ${kind}`);
+        for (const kind of Object.keys(entry)) assert.ok(ALL.includes(kind) || kind === 'shelves', `${file}: unknown object ${kind}`);
     }
 });
 
@@ -145,12 +145,46 @@ test('all objects lie inside the play area (x >= 51, right edge <= 162, y inside
     }
 });
 
+test('objects keep clear of the camera lens strip (tappable x >= TAP_SAFE_X, others x >= ITEM_SAFE_X)', () => {
+    assert.strictEqual(M.TAP_SAFE_X, 64);
+    assert.strictEqual(M.ITEM_SAFE_X, 60);
+    const all = layouts().concat(Object.keys(M.LAYOUTS).map((file) =>
+        ['furnishable/' + file, M.layoutFor('resources/img/background/house/furnishable/' + file)]));
+    all.push(['furnishable/DEFAULT', M.layoutFor('resources/img/background/house/furnishable/none.png')]);
+    const bad = [];
+    for (const [name, layout] of all) {
+        for (const kind of ALL.filter((k) => layout[k])) {
+            const min = kind === 'camera' || kind === 'switch' ? M.TAP_SAFE_X : M.ITEM_SAFE_X;
+            if (layout[kind][0] < min) bad.push(`${name}: ${kind} at x ${layout[kind][0]} < ${min}`);
+        }
+        for (const [x] of layout.shelves || []) if (x < M.ITEM_SAFE_X) bad.push(`${name}: shelf at x ${x} < ${M.ITEM_SAFE_X}`);
+    }
+    assert.deepStrictEqual(bad, []);
+});
+
+test('the carousel bubbles end left of TAP_SAFE_X / ITEM_SAFE_X on both supported rears', () => {
+    const Geo = require('../phone/geometry.js');
+    const { carouselSlots } = require('../phone/notice-machine.js');
+    const MARGIN_ART = 4; // a visible gap between the bubbles and the nearest room object
+    const rears = [Geo.FALLBACK, { widthPx: 904, heightPx: 572, cutoutPx: 296, cornerPx: 97, bottomBlockedPx: 93 }];
+    for (const g of rears) {
+        const scale = Geo.scaleFor(g);
+        const left = Geo.canvasLeft(g, scale);
+        const slots = carouselSlots(g);
+        assert.ok(slots.positions.length > 0);
+        const edge = Math.max(...slots.positions.map((p) => p.x + slots.size));
+        const artEdge = (edge - left) / scale;
+        assert.ok(artEdge + MARGIN_ART <= M.ITEM_SAFE_X, `${g.widthPx}: bubbles end at art x ${artEdge.toFixed(1)}`);
+        assert.ok(artEdge + MARGIN_ART <= M.TAP_SAFE_X, `${g.widthPx}: bubbles end at art x ${artEdge.toFixed(1)}`);
+    }
+});
+
 test('wide layout anchors', () => {
     assert.deepStrictEqual(M.layoutFor('02.png').camera, [86, 1]);
     assert.deepStrictEqual(M.layoutFor('02.png').clock, [70, 36]);
     assert.deepStrictEqual(M.layoutFor('02.png').table, [70, 54]);
     assert.deepStrictEqual(M.layoutFor('02.png').switch, [66, 29]);
-    assert.deepStrictEqual(M.layoutFor('03.png').camera, [127, 2]);
+    assert.deepStrictEqual(M.layoutFor('03.png').camera, [140, 6]);
     assert.deepStrictEqual(M.layoutFor('02.png').router, [146, 50]);
     assert.deepStrictEqual(M.layoutFor('02.png').radio, [146, 28]);
 });

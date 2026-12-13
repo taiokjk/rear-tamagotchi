@@ -241,12 +241,29 @@
 
     function row(d, y, aw) { return Array.from(d.slice(y * aw * 4, (y + 1) * aw * 4)); }
 
-    // How the current scene's background sits in the 162-wide canvas.
+    // Whether an image's top and bottom rows are fully opaque, cached per source: a transparent
+    // background (the outside scenes' transparent_wide.png) has nothing to stretch.
+    const opaqueEdges = {};
+    function artHasEdges(src, aw) {
+        const k = src.src + ':' + src.w + ':' + aw;
+        if (!(k in opaqueEdges)) {
+            const { data } = readArt(src, aw);
+            opaqueEdges[k] = opaque(row(data, 0, aw)) && opaque(row(data, GAME - 1, aw));
+        }
+        return opaqueEdges[k];
+    }
+
+    // How the current scene's background sits in the 162-wide canvas. 'frame': a wide scene whose
+    // background image is transparent, so the picture is the game frame itself and its edge rows
+    // and columns are what gets stretched (a single colour from the middle of the scene was used
+    // before: a purple band above the sky outside).
     function modeOf() {
         const bg = typeof App !== 'undefined' && App.background;
         const src = artSource();
         if (!bg || !src) return { kind: 'scroll', artX: 0, aw: GAME };
-        if (bg.width === ART_W && src.w === ART_W) return { kind: 'wide', artX: 0, aw: ART_W };
+        if (bg.width === ART_W && src.w === ART_W) {
+            return artHasEdges(src, ART_W) ? { kind: 'wide', artX: 0, aw: ART_W } : { kind: 'frame', artX: 0, aw: ART_W };
+        }
         if (src.w === src.h && bg.width === GAME) return { kind: 'old', artX: bg.x || 0, aw: GAME };
         return { kind: 'scroll', artX: bg.x || 0, aw: GAME };
     }
@@ -263,11 +280,18 @@
         const frame = readFrame();
         const m = modeOf();
         const aw = m.aw;
-        const wide = m.kind === 'wide';
+        const wide = m.kind === 'wide' || m.kind === 'frame';
         let drawn = false;
         let mul = 1;
-        const art = m.kind === 'scroll' ? readFrameArt(m.artX) : readArt(artSource(), aw);
+        const art = m.kind === 'scroll' ? readFrameArt(m.artX)
+            : m.kind === 'frame' ? { canvas: frameCanvas[0], data: frame }
+            : readArt(artSource(), aw);
         const { canvas, data } = art;
+        // The game canvas's outermost device pixels come out partly transparent where the WebView
+        // scales it (on the 18 Pro Max, white edge pixels read 220: ~14% of the black page behind), so what is behind them must be
+        // the same picture, not the black page: a dark hairline round the game otherwise.
+        const canvasX = Math.floor((g.widthPx - ART_W * scale) / 2);
+        x.drawImage(frameCanvas[0], 0, 0, ART_W, GAME, canvasX, top, ART_W * scale, GAME * scale);
         if (opaque(row(data, 0, aw)) && opaque(row(data, GAME - 1, aw))) {
             const cols = wide
                 ? { left: 0, right: aw - 1, leftRows: Array(GAME).fill(0), rightRows: Array(GAME).fill(aw - 1) }
@@ -299,7 +323,8 @@
             corner(cols.leftFill ? null : cols.leftRows[GAME - 1], GAME - 1, 0, p.bottom.dstY, s.left.dstW, p.bottom.dstH);
             corner(cols.rightRows[0], 0, s.right.dstX, 0, s.right.dstW, p.top.dstH);
             corner(cols.rightRows[GAME - 1], GAME - 1, s.right.dstX, p.bottom.dstY, s.right.dstW, p.bottom.dstH);
-            if (m.kind !== 'scroll') mul = mulFromSamples(wallSamples(data, frame, aw, m.artX));
+            // The frame already carries night and dimming; only a separate art image needs matching.
+            if (m.kind === 'old' || m.kind === 'wide') mul = mulFromSamples(wallSamples(data, frame, aw, m.artX));
             if (mul < 1) {
                 x.fillStyle = `rgba(0,0,0,${1 - mul})`;
                 x.fillRect(0, 0, el.width, el.height);
@@ -308,7 +333,7 @@
         }
         if (!drawn) {
             // Not a plain image (or none): one colour taken from the frame's own edge.
-            const edge = frameEdge(frame, m.artX);
+            const edge = frameEdge(frame, m.artX, aw);
             const [r, gg, b] = medianColor(edge);
             x.fillStyle = `rgb(${r},${gg},${b})`;
             x.fillRect(0, 0, el.width, el.height);
@@ -318,14 +343,24 @@
         return { mul, top, drawn };
     }
 
-    function frameEdge(frame, artX) {
+    // The left and right edge columns of the art as it sits in the frame: art x artX and artX + aw - 1.
+    function frameEdge(frame, artX, aw = GAME) {
         const edge = [];
+        const right = Math.min(ART_W - 1, artX + aw - 1);
         for (let y = 0; y < GAME; y++) {
             const a = (y * ART_W + artX) * 4;
-            const b = (y * ART_W + artX + GAME - 1) * 4;
+            const b = (y * ART_W + right) * 4;
             edge.push(...frame.slice(a, a + 4), ...frame.slice(b, b + 4));
         }
         return edge;
+    }
+
+    function frameSignature(frame) {
+        let h = 0;
+        const mix = (o) => { h = (Math.imul(h, 31) + (frame[o] << 16 | frame[o + 1] << 8 | frame[o + 2])) | 0; };
+        for (let x = 0; x < ART_W; x++) { mix(x * 4); mix(((GAME - 1) * ART_W + x) * 4); }
+        for (let y = 0; y < GAME; y++) { mix(y * ART_W * 4); mix((y * ART_W + ART_W - 1) * 4); }
+        return String(h);
     }
 
     function keyOf(g, scale, dpr) {
@@ -336,12 +371,21 @@
 
     function tick(force) {
         if (typeof App === 'undefined' || !App.drawer || !App.drawer.canvas || !App.background || !PhoneWorld.geometry || !PhoneWorld.scale) return;
+        // The game canvas covers the display and paints its own edges each frame (Drawer.fillMargins);
+        // this timer-driven fill is only the fallback for a drawer without margins.
+        if (typeof App.drawer.hasMargins === 'function' && App.drawer.hasMargins()) {
+            const el = document.getElementById('phone-backdrop');
+            if (el && !el.hidden) { el.hidden = true; el.width = 1; el.height = 1; }
+            lastKey = '';
+            return;
+        }
         const t0 = performance.now();
         const g = PhoneWorld.geometry;
         const scale = PhoneWorld.scale;
         const dpr = PhoneWorld.pxRatio ? PhoneWorld.pxRatio() : window.devicePixelRatio || 1;
         const key = keyOf(g, scale, dpr);
         const el = backdropEl();
+        el.hidden = false;
         let mul = lastMul;
         let changed = force || key !== lastKey;
         if (!changed) {
@@ -351,6 +395,11 @@
                 if (m.kind === 'scroll') {
                     const fill = medianColor(frameEdge(frame, m.artX)).join(',');
                     if (fill !== lastFill) { lastFill = fill; changed = true; }
+                } else if (m.kind === 'frame') {
+                    // The stretched edges are live game pixels: repaint when they change (sky
+                    // tint, night, something walking along an edge).
+                    const sig = frameSignature(frame);
+                    if (sig !== lastFill) { lastFill = sig; changed = true; }
                 } else {
                     mul = mulFromSamples(wallSamples(readArt(artSource(), m.aw).data, frame, m.aw, m.artX));
                     if (shouldRepaint(lastMul, mul)) changed = true;

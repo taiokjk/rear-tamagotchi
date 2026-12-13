@@ -53,6 +53,12 @@ body { position: relative; }
 .overlay-container,
 .bg-pattern { display: none !important; }
 
+/* Tamaweb's toy body (.dom-shell, on by default via settings.displayShell) is a 320x400 egg centred behind the
+   screen. The rear's game is only 384 CSS px tall, so the egg's curved top and bottom showed as beige slivers above
+   and below the game. Its A/B/C buttons sit under the canvas here and cannot be pressed anyway. The display is
+   set inline by App.applySettings, hence !important. */
+.dom-shell { display: none !important; }
+
 #phone-backdrop {
     position: absolute;
     left: 0;
@@ -87,6 +93,8 @@ body { position: relative; }
     top: 0;
     width: var(--rear-game);
     height: var(--rear-height);
+    /* the game canvas reaches past the game area to the display's edges (see .graphics-canvas) */
+    overflow: visible;
 }
 
 .graphics-wrapper {
@@ -94,15 +102,37 @@ body { position: relative; }
     max-width: var(--rear-game);
     outline: none;
     border-radius: 0;
+    overflow: visible;
 }
 
 .screen-wrapper { height: var(--rear-game-h); }
 
-/* Transparent so the rear backdrop shows beside art that does not fill the 162-wide canvas. */
+/* The food shown while eating is a 24 px DOM sprite over the canvas. Tamaweb places it for a 192 px wide
+   (2 CSS px per art px) screen: centre at art (48, 63) of the 96 art, drawn 0.6 art px per sprite px, on the
+   kitchen table. Here the canvas is 162 art wide with the old 96 at x 51, so keep the same art position and size. */
+c-sprite.ui-food {
+    left: calc(var(--rear-game) * 99 / 162 - 12px);
+    top: calc(var(--rear-game-h) * 63 / 96 - 12px);
+    width: 24px;
+    height: 24px;
+    transform: scale(calc(var(--rear-art-px, 6) * 0.6));
+}
+
+/* The canvas is the 162x96 game area plus whole art px of margin on every side (geometry.js
+   canvasMargins, Drawer.setMargins), so it covers the display and the game paints the strips round the
+   game area in the same frame. It is shifted so the game area stays exactly where it was, and the
+   negative margins keep its layout footprint the game area's size. */
 .graphics-canvas {
+    display: block;
+    position: relative;
+    left: var(--rear-canvas-left, 0px);
+    top: var(--rear-canvas-top, 0px);
     background-color: transparent;
-    width: var(--rear-game);
-    height: var(--rear-game-h);
+    width: var(--rear-canvas-w, var(--rear-game));
+    height: var(--rear-canvas-h, var(--rear-game-h));
+    max-width: none;
+    margin-right: calc(var(--rear-game) - var(--rear-canvas-w, var(--rear-game)));
+    margin-bottom: calc(var(--rear-game-h) - var(--rear-canvas-h, var(--rear-game-h)));
     image-rendering: pixelated;
 }
 
@@ -496,6 +526,27 @@ body { position: relative; }
     border-radius: 10px;
 }
 
+/* Settings > sleep: a red power button, icon and label centred together. Specific enough to beat
+   every theme's `.generic-btn.stylized`. */
+.screen-wrapper .generic-btn.stylized.power-btn {
+    justify-content: center;
+    gap: 8px;
+    background: #e53935;
+    color: #fff;
+    border: 2px solid #b71c1c;
+    border-bottom-width: 4px;
+    border-radius: 10px;
+    box-shadow: none;
+    text-shadow: 1px 1px 0 #8e0000;
+    font-weight: bold;
+}
+.screen-wrapper .generic-btn.stylized.power-btn:active {
+    background: #c62828;
+}
+.screen-wrapper .generic-btn.stylized.power-btn > i {
+    font-size: 18px;
+}
+
 .screen-wrapper > .generic-list-container .generic-btn.sticky-top {
     top: -8px;
     margin: 0 0 6px;
@@ -608,6 +659,15 @@ body { position: relative; }
     width: auto;
     margin: 0;
     border-radius: 10px;
+}
+/* Buttons sharing a row (e.g. the Sleeping Hours -/+ stepper) keep their own width; the full-width
+   list button rule above would push all but the first out of the panel. */
+.screen-wrapper > .generic-list-container:not(.generic-grid-container) :is(.inline-flex-between, .flex-between) > .generic-btn:not(.sticky-top) {
+    width: auto;
+    min-width: 64px;
+    flex: 0 0 auto;
+    justify-content: center;
+    margin: 0;
 }
 .screen-wrapper > .generic-list-container.prompt input {
     width: 100%;
@@ -732,9 +792,42 @@ body { position: relative; }
     font-size: 20px;
 }
 
+/* Flip Cards (school): Tamaweb's cards are a fixed 35x52 for its 192 px screen and are laid out from their own
+   rendered size (left = 8 + col * (w + 10), top = 6 + row * (h + 10), 4 columns, up to 3 rows). Size them from
+   the game panel instead, so three rows fill its height, and centre the 4-column grid. */
+.school-logic-container { container-type: size; }
+.school-logic-container > .cards-container {
+    --card-h: min(calc((100cqh - 40px) / 3), calc((100cqw - 46px) / 4 / 0.68));
+    --card-w: calc(var(--card-h) * 0.68);
+    width: calc(var(--card-w) * 4 + 46px);
+    margin: 0 auto;
+    top: calc((100cqh - 40px - var(--card-h) * 3) / 2);
+}
+/* Easier rounds deal 4 or 8 cards (one or two rows): centre those rows in the panel too. */
+.school-logic-container > .cards-container:not(:has(> .card:nth-child(9))) {
+    top: calc((100cqh - 30px - var(--card-h) * 2) / 2);
+}
+.school-logic-container > .cards-container:not(:has(> .card:nth-child(5))) {
+    top: calc((100cqh - 20px - var(--card-h)) / 2);
+}
+.school-logic-container > .cards-container > .card {
+    width: var(--card-w);
+    height: var(--card-h);
+    font-size: calc(var(--card-h) * 0.4);
+    border-width: 3px;
+    border-radius: 8px;
+}
+
 /* The newspaper's close cross. */
 .screen-wrapper > .generic-empty-container.news-panel > i.news-close {
     width: 36px !important;
     height: 36px !important;
     font-size: 22px;
+}
+
+/* A menu with a sub-menu open on top of it (App.syncMenuStack). The compact panels no longer cover each
+   other, so the parent is hidden until the sub-menu goes Back. It stays in the DOM (and a .display), so
+   scene taps still count a menu as open. */
+.screen-wrapper > .menu-covered {
+    display: none !important;
 }

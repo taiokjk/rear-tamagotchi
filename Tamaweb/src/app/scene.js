@@ -83,7 +83,9 @@ App.scene = {
         image: "resources/img/background/house/kitchen_03.png",
         foodsX: "50%",
         foodsY: 44,
-        petX: "75%",
+        // The right chair: 75% of the original 96 art (x 72), which sits at OLD_X in the wide art.
+        // Percentages now resolve across the play area, so express that point in it.
+        petX: `${((PlayArea.shift96(72) - PlayArea.X) / PlayArea.WIDTH) * 100}%`,
         petY: "81%",
         noShadows: true,
         onLoad: () => {

@@ -10,6 +10,26 @@ class Drawer {
         }
         this.canvas = canvas;
         this.context = canvas.getContext("2d");
+        this.resetContext();
+        // this.bounds = canvas.getBoundingClientRect();
+        this.bounds = {
+            width: optWidth || this.canvas.width,
+            height: optHeight || this.canvas.height,
+        };
+        // Extra canvas rows/columns around the game area (art px). Game coordinates stay
+        // 0..bounds; the margins show the scene continued to the edges of a larger display.
+        this.margins = { top: 0, right: 0, bottom: 0, left: 0 };
+        // Optional () => [x0, x1): game columns the scene's background covers. Columns outside it are
+        // filled behind the game from the span's edge columns (a 96 wide background in the 162 canvas).
+        this.contentSpan = null;
+        this.objects = [];
+        this.cameraPosition = {
+            x: 0,
+            y: 0,
+            z: 0,
+        };
+    }
+    resetContext() {
         this.context.fillStyle = "white";
         this.context.font = "8px Calibri";
 
@@ -17,16 +37,54 @@ class Drawer {
         this.context.mozImageSmoothingEnabled = false;
         this.context.webkitImageSmoothingEnabled = false;
         this.context.imageSmoothingEnabled = false;
-        // this.bounds = canvas.getBoundingClientRect();
-        this.bounds = {
-            width: optWidth || this.canvas.width,
-            height: optHeight || this.canvas.height,
+    }
+    hasMargins() {
+        const m = this.margins;
+        return !!(m.top || m.right || m.bottom || m.left);
+    }
+    // Resizes the canvas to the game area plus margins (art px). Returns true when it changed.
+    setMargins(margins) {
+        const n = (v) => Math.max(0, Math.floor(Number(v) || 0));
+        const next = {
+            top: n(margins?.top),
+            right: n(margins?.right),
+            bottom: n(margins?.bottom),
+            left: n(margins?.left),
         };
-        this.objects = [];
-        this.cameraPosition = {
-            x: 0,
-            y: 0,
-            z: 0,
+        const cur = this.margins;
+        if (
+            next.top === cur.top &&
+            next.right === cur.right &&
+            next.bottom === cur.bottom &&
+            next.left === cur.left
+        )
+            return false;
+        this.margins = next;
+        this.canvas.width = this.bounds.width + next.left + next.right;
+        this.canvas.height = this.bounds.height + next.top + next.bottom;
+        // resizing a canvas resets its context state
+        this.resetContext();
+        return true;
+    }
+    // The game area (bounds, without margins) in client px.
+    gameClientRect() {
+        const r = this.canvas.getBoundingClientRect();
+        const kx = this.canvas.width ? r.width / this.canvas.width : 0;
+        const ky = this.canvas.height ? r.height / this.canvas.height : 0;
+        return {
+            left: r.left + this.margins.left * kx,
+            top: r.top + this.margins.top * ky,
+            width: this.bounds.width * kx,
+            height: this.bounds.height * ky,
+        };
+    }
+    // Client px to game px (0..bounds), or null while the canvas has no size.
+    clientToGame(clientX, clientY) {
+        const r = this.gameClientRect();
+        if (!r.width || !r.height) return null;
+        return {
+            x: (clientX - r.left) * (this.bounds.width / r.width),
+            y: (clientY - r.top) * (this.bounds.height / r.height),
         };
     }
     draw(objects = this.objects, skipClear) {
@@ -41,9 +99,18 @@ class Drawer {
             this.cleanupObjectsArray();
         }
 
+        if (this.hasMargins()) {
+            // Game coordinates stay 0..bounds; anything drawn past them stays out of the margins,
+            // which only show the scene's own edges continued (fillMargins).
+            this.context.translate(this.margins.left, this.margins.top);
+            this.context.beginPath();
+            this.context.rect(0, 0, this.bounds.width, this.bounds.height);
+            this.context.clip();
+        }
+
         if (this.cameraPosition.z !== 0) {
-            const canvasCenterX = this.canvas.width / 2;
-            const canvasCenterY = this.canvas.height / 2;
+            const canvasCenterX = this.bounds.width / 2;
+            const canvasCenterY = this.bounds.height / 2;
 
             let zoomFactor;
             if (this.cameraPosition.z > 0) {
@@ -146,7 +213,40 @@ class Drawer {
         });
 
         this.context.restore();
+        this.fillMargins();
         return this;
+    }
+    // Continues the finished frame into the margins and, with contentSpan, into the columns beside a
+    // narrow background: each side's edge column or row is stretched outward. Drawn behind
+    // (destination-over), so it only shows where the game left the canvas transparent. Part of the
+    // same frame, so it never lags the game.
+    fillMargins() {
+        const span = this.contentSpan?.();
+        if (!this.hasMargins() && !span) return;
+        const ctx = this.context;
+        const c = this.canvas;
+        const { top, bottom, left } = this.margins;
+        const gw = this.bounds.width;
+        const gh = this.bounds.height;
+        const W = c.width;
+        let a = 0;
+        let b = gw;
+        if (span) {
+            a = clamp(Math.round(span[0]), 0, gw - 1);
+            b = clamp(Math.round(span[1]), a + 1, gw);
+        }
+        const x0 = left + a;
+        const x1 = left + b;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.filter = "none";
+        ctx.globalCompositeOperation = "destination-over";
+        if (x0 > 0) ctx.drawImage(c, x0, top, 1, gh, 0, top, x0, gh);
+        if (x1 < W) ctx.drawImage(c, x1 - 1, top, 1, gh, x1, top, W - x1, gh);
+        if (top) ctx.drawImage(c, 0, top, W, 1, 0, 0, W, top);
+        if (bottom) ctx.drawImage(c, 0, top + gh - 1, W, 1, 0, top + gh, W, bottom);
+        ctx.restore();
     }
     drawSprite(object, x, y) {
         const {
@@ -331,7 +431,7 @@ class Drawer {
         this.draw([entity], true);
     }
     clear() {
-        this.context.clearRect(0, 0, this.bounds.width, this.bounds.height);
+        this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
     }
     getRelativePositionX(percent) {
         return (percent / 100) * this.bounds.width;

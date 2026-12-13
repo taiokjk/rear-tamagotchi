@@ -150,6 +150,17 @@
             }
             return c;
         },
+        // A wall shelf in the camera shelf's wood (skinned per room): plank, shadow line and two brackets.
+        shelf(w) {
+            const c = makeCanvas(w, 5);
+            const x = c.getContext('2d');
+            x.fillStyle = '#b0773c';
+            x.fillRect(0, 0, w, 2);
+            x.fillStyle = '#7a4a24';
+            x.fillRect(0, 2, w, 1);
+            for (const bx of [2, w - 4]) x.fillRect(bx, 3, 2, 1), x.fillRect(bx + 1, 4, 1, 1);
+            return c;
+        },
         table() {
             const c = makeCanvas(22, 13);
             c.getContext('2d').drawImage(IMG.table, 0, 0);
@@ -231,11 +242,38 @@
 
     const minuteKey = (d) => d.getFullYear() * 1e8 + d.getMonth() * 1e6 + d.getDate() * 1e4 + d.getHours() * 100 + d.getMinutes();
 
+    // Recolours a finished sprite canvas with the room's skin (WorldModel.skinFor) in place.
+    let skin = null;
+    const hex = (r, g, b) => ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+    function applySkin(c) {
+        if (!skin || !c || !c.width) return c;
+        const x = c.getContext('2d');
+        const d = x.getImageData(0, 0, c.width, c.height);
+        const p = d.data;
+        for (let i = 0; i < p.length; i += 4) {
+            if (!p[i + 3]) continue;
+            if (skin.mono) {
+                const v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2] < 120 ? 0 : 255;
+                p[i] = p[i + 1] = p[i + 2] = v;
+                continue;
+            }
+            const to = skin[hex(p[i], p[i + 1], p[i + 2])];
+            if (!to) continue;
+            const n = parseInt(to, 16);
+            p[i] = n >> 16;
+            p[i + 1] = (n >> 8) & 255;
+            p[i + 2] = n & 255;
+        }
+        x.putImageData(d, 0, 0);
+        return c;
+    }
+
     function make(kind, x, y, render, extra) {
         const o = new Object2d(Object.assign({ x, y, z: WALL_Z, parent: sceneObj }, extra));
-        o.image = render();
+        const skinned = () => applySkin(render());
+        o.image = skinned();
         o.kind = kind;
-        o.render = render;
+        o.render = skinned;
         return o;
     }
 
@@ -271,15 +309,15 @@
         const cam = objects.find((o) => o.kind === kind && !o.isRemoved);
         if (!cam || cam.hidden || !window.CameraTap) return null;
         const others = objects.filter((o) => o !== cam && !o.isRemoved && !o.hidden).map((o) => o.getBoundingBox());
-        const c = App.drawer.canvas;
-        return window.CameraTap.tapArea(cam.getBoundingBox(), others, { x: PLAY_X, y: 0, width: c.width - PLAY_X, height: c.height });
+        const b = App.drawer.bounds;
+        // Bounded at TAP_SAFE_X, not PLAY_X: an expanded tap area must not reach under the lens bump either.
+        const left = M.TAP_SAFE_X;
+        return window.CameraTap.tapArea(cam.getBoundingBox(), others, { x: left, y: 0, width: b.width - left, height: b.height });
     }
 
+    // Game px; the canvas carries margins around the game area (Drawer.setMargins).
     function toGame(p) {
-        const c = App.drawer.canvas;
-        const r = c.getBoundingClientRect();
-        if (!r.width || !r.height) return null;
-        return { x: (p.x - r.left) * (c.width / r.width), y: (p.y - r.top) * (c.height / r.height) };
+        return App.drawer.clientToGame(p.x, p.y);
     }
 
     const hits = (kind) => (p) => {
@@ -345,7 +383,9 @@
         if (!scene) return;
         sceneObj = scene;
         objects = [];
-        const L = layoutFor(App.background && App.background.imageSrc);
+        const src = App.background && App.background.imageSrc;
+        const L = layoutFor(src);
+        skin = M.skinFor ? M.skinFor(src) : null;
         const dated = (kind, fn) => {
             let key = null;
             return make(kind, L[kind][0], L[kind][1], () => fn(new Date()), {
@@ -368,6 +408,7 @@
             const cam = make('camera', L.camera[0], L.camera[1], () => { const c = makeCanvas(18, 13); c.getContext('2d').drawImage(IMG.camera, 0, 0); return c; });
             return cam;
         });
+        for (const [sx, sy, sw] of L.shelves || []) objects.push(make('shelf', sx, sy, () => renderers.shelf(sw), { z: WALL_Z - 0.1 }));
         add('router', () => make('router', L.router[0], L.router[1], () => renderers.router(state)));
         add('radio', () => make('radio', L.radio[0], L.radio[1], () => renderers.radio(state)));
         add('switch', () => make('switch', L.switch[0], L.switch[1], () => renderers.switch()));

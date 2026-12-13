@@ -217,6 +217,50 @@ const App = {
         this.initSound();
         App.drawer = new Drawer(document.querySelector(".graphics-canvas"));
         App.drawer.usePlayArea = true;
+        // A background narrower than the canvas (the square 96 ones at OLD_X) is continued sideways
+        // from its own edge columns, inside the frame (Drawer.fillMargins).
+        // A transparent background (transparent.png under scenes an activity paints) has no edge to
+        // continue; there the whole frame is the picture.
+        const opaqueSides = {};
+        const hasOpaqueSides = (img, key) => {
+            if (key in opaqueSides) return opaqueSides[key];
+            let ok = false;
+            try {
+                const w = img.naturalWidth || img.width;
+                const h = img.naturalHeight || img.height;
+                const c = document.createElement("canvas");
+                c.width = w;
+                c.height = h;
+                const x = c.getContext("2d", { willReadFrequently: true });
+                x.drawImage(img, 0, 0);
+                const l = x.getImageData(0, 0, 1, h).data;
+                const r = x.getImageData(w - 1, 0, 1, h).data;
+                ok = true;
+                for (let i = 3; i < l.length; i += 4) {
+                    if (l[i] < 255 || r[i] < 255) {
+                        ok = false;
+                        break;
+                    }
+                }
+            } catch (e) {
+                ok = false;
+            }
+            opaqueSides[key] = ok;
+            return ok;
+        };
+        App.drawer.contentSpan = () => {
+            const bg = App.background;
+            const img = bg?.image;
+            const iw = img?.naturalWidth || img?.width;
+            const ih = img?.naturalHeight || img?.height;
+            if (!bg || bg.hidden || !iw) return null;
+            // only the square 96 backgrounds the engine places at OLD_X; scrolling art draws itself
+            if (iw !== PlayArea.OLD || ih !== PlayArea.OLD) return null;
+            const w = bg.width;
+            if (!(w > 0) || w >= PlayArea.ART) return null;
+            if (!hasOpaqueSides(img, `${bg.imageSrc}:${img.naturalWidth || img.width}`)) return null;
+            return [bg.x || 0, (bg.x || 0) + w];
+        };
         Object2d.setDrawer(App.drawer);
 
         // moment settings
@@ -517,6 +561,8 @@ const App = {
         // touch / mouse pos on canvas
         App.registerInputUpdates();
 
+        App.initMenuStack();
+
         // hide loading
         setTimeout(() => {
             UI.fadeOut(document.querySelector(".loading-text"));
@@ -556,26 +602,25 @@ const App = {
     },
     registerInputUpdates: function () {
         const moveEventHandler = (evt) => {
-            const { canvas } = App.drawer;
-            const rect = canvas.getBoundingClientRect();
+            const { width: gameW, height: gameH } = App.drawer.bounds;
 
             const target = evt.type.startsWith("touch")
                 ? evt.targetTouches[0]
                 : evt;
+            if (!target) return;
 
-            const x =
-                (target.clientX - rect.left) * (canvas.width / rect.width);
-            const y =
-                (target.clientY - rect.top) * (canvas.height / rect.height);
+            // game px; the canvas may carry margins around the game area (Drawer.setMargins)
+            const p = App.drawer.clientToGame(target.clientX, target.clientY);
+            if (!p) return;
+            const { x, y } = p;
 
-            App.mouse.isInBounds =
-                x >= 0 && y >= 0 && x < canvas.width && y < canvas.height;
+            App.mouse.isInBounds = x >= 0 && y >= 0 && x < gameW && y < gameH;
 
             App.mouse.absX = x - (PlayArea.X + PlayArea.WIDTH / 2);
-            App.mouse.absY = y - canvas.height / 2;
+            App.mouse.absY = y - gameH / 2;
 
-            App.mouse.x = Math.max(0, Math.min(x, canvas.width));
-            App.mouse.y = Math.max(0, Math.min(y, canvas.height));
+            App.mouse.x = Math.max(0, Math.min(x, gameW));
+            App.mouse.y = Math.max(0, Math.min(y, gameH));
 
             App.mouse.screenX = target.clientX;
             App.mouse.screenY = target.clientY;
@@ -2998,6 +3043,98 @@ const App = {
         return !![...document.querySelectorAll(".screen-wrapper .display")]
             .length;
     },
+    // Menu panels used to be full-screen and opaque, so the newest one hid the ones under it. The
+    // compact panels do not, so only the newest is shown and the rest get .menu-covered until it closes.
+    MENU_PANEL_SELECTOR:
+        ".generic-list-container:not(.popup), .generic-slider-container, .generic-empty-container.letter, .generic-empty-container.news-panel, .display.absolute-fullscreen:not(.pointer-events-none)",
+    getMenuPanels: function () {
+        const wrapper = document.querySelector(".screen-wrapper");
+        if (!wrapper) return [];
+        return [...wrapper.children].filter((e) =>
+            e.matches(App.MENU_PANEL_SELECTOR),
+        );
+    },
+    getTopMenuPanel: function () {
+        return App.getMenuPanels().at(-1);
+    },
+    // An item that opened a sub-menu and would close its own menu keeps it hidden underneath instead,
+    // so Back on the sub-menu can bring it back. Any other way out of the sub-menu closes it.
+    // Same classes, same number of entries and mostly the same entry texts (numbers ignored): the menu
+    // re-opened itself to refresh (a purchase, a toggle) rather than opening a sub-menu.
+    isSameMenu: function (a, b) {
+        const IGNORED = ["menu-covered", "menu-animation", "scrollable-indicator"];
+        const cls = (p) =>
+            [...p.classList]
+                .filter((c) => !IGNORED.includes(c))
+                .sort()
+                .join(" ");
+        const entries = (p) =>
+            [...p.children].map(
+                (c) =>
+                    c.tagName +
+                    ":" +
+                    (c.textContent || "").replace(/[\d\s]+/g, "").slice(0, 60),
+            );
+        if (cls(a) !== cls(b)) return false;
+        const ea = entries(a),
+            eb = entries(b);
+        if (ea.length !== eb.length) return false;
+        const same = ea.filter((e, i) => e === eb[i]).length;
+        return same * 2 >= ea.length;
+    },
+    closeMenuUnlessSubMenuOpened: function (menu, topBefore) {
+        const top = App.getTopMenuPanel();
+        if (
+            menu.isConnected &&
+            top &&
+            top !== menu &&
+            top !== topBefore &&
+            !App.isSameMenu(top, menu)
+        ) {
+            menu.__menuWaitingChild = top;
+            App.syncMenuStack();
+            return;
+        }
+        menu.close();
+    },
+    syncMenuStack: function () {
+        let panels = App.getMenuPanels();
+        panels.forEach((panel) => {
+            const child = panel.__menuWaitingChild;
+            if (!child || child.isConnected) return;
+            panel.__menuWaitingChild = null;
+            if (!(child.__menuWentBack && panels.at(-1) === panel)) {
+                if (panel.close) panel.close();
+                else panel.remove();
+            }
+        });
+        panels = panels.filter((p) => p.isConnected);
+        panels.forEach((panel, i) =>
+            panel.classList.toggle("menu-covered", i < panels.length - 1),
+        );
+    },
+    initMenuStack: function () {
+        const wrapper = document.querySelector(".screen-wrapper");
+        if (!wrapper || App._menuStackObserver) return;
+        App._menuStackObserver = new MutationObserver(() =>
+            App.syncMenuStack(),
+        );
+        App._menuStackObserver.observe(wrapper, { childList: true });
+        document.addEventListener(
+            "click",
+            (e) => {
+                const back = e.target?.closest?.(
+                    ".back-btn, .back-sound, #cancel-btn",
+                );
+                if (!back) return;
+                const panel = App.getMenuPanels().find((p) =>
+                    p.contains(back),
+                );
+                if (panel) panel.__menuWentBack = true;
+            },
+            true,
+        );
+    },
     initTab: function (element) {
         const tabs = element.querySelector(".tabs");
         if (!tabs) return;
@@ -3120,7 +3257,10 @@ const App = {
                     if (i == listItems.length - 2)
                         element.className += " last-btn";
                     // '⤳ ' +
+                    // No fixed character cut (it truncated "Underworld Entrance" in a wide panel);
+                    // only lists that ask for one get it, the button's CSS ellipsis handles overflow.
                     if (
+                        item.ellipsisLength &&
                         item.name.indexOf("<") == -1 &&
                         item.name.indexOf("/") == -1
                     )
@@ -3131,9 +3271,10 @@ const App = {
                     element.onclick = () => {
                         App.playSound(`resources/sounds/ui_click_01.ogg`, true);
                         UI.lastClickedButton = element;
+                        const topBefore = App.getTopMenuPanel();
                         let result = item.onclick(element, list);
                         if (!result) {
-                            list.close();
+                            App.closeMenuUnlessSubMenuOpened(list, topBefore);
                         }
                     };
                     defaultClassName = "generic-btn stylized mute";
@@ -3174,9 +3315,10 @@ const App = {
                 button.innerHTML = item.name;
             }
             button.onclick = () => {
+                const topBefore = App.getTopMenuPanel();
                 let result = item.onclick(button, list);
                 if (!result) {
-                    list.close();
+                    App.closeMenuUnlessSubMenuOpened(list, topBefore);
                 }
             };
             list.appendChild(button);
@@ -3203,9 +3345,10 @@ const App = {
                 (item.class ? item.class : "");
             button.innerHTML = item.name;
             button.onclick = () => {
+                const topBefore = App.getTopMenuPanel();
                 let result = item.onclick(button, list);
                 if (!result) {
-                    list.close();
+                    App.closeMenuUnlessSubMenuOpened(list, topBefore);
                 }
             };
             list.appendChild(button);
@@ -3265,9 +3408,10 @@ const App = {
             acceptBtn.innerHTML = item.acceptLabel || defaultAcceptButtonLabel;
             acceptBtn.disabled = item.disabled;
             acceptBtn.onclick = () => {
+                const topBefore = App.getTopMenuPanel();
                 let result = item.onclick(itemContent, list);
                 if (!result) {
-                    list.close();
+                    App.closeMenuUnlessSubMenuOpened(list, topBefore);
                 }
             };
 
@@ -3429,7 +3573,9 @@ const App = {
             btn.disabled = def._disable;
             if (def.name == "back") btn.className += " back-btn";
             btn.onclick = () => {
-                if (!def.onclick()) list.close();
+                const topBefore = App.getTopMenuPanel();
+                if (!def.onclick())
+                    App.closeMenuUnlessSubMenuOpened(list, topBefore);
             };
             btnContainer.appendChild(btn);
         });
@@ -3485,7 +3631,9 @@ const App = {
             btn.innerHTML = def.name;
             btn.className = `generic-btn stylized ${def.class || ""}`;
             btn.onclick = () => {
-                if (!def.onclick(input.value)) list.close();
+                const topBefore = App.getTopMenuPanel();
+                if (!def.onclick(input.value))
+                    App.closeMenuUnlessSubMenuOpened(list, topBefore);
             };
             btnContainer.appendChild(btn);
         });

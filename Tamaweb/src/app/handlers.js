@@ -506,6 +506,11 @@ App.handlers = {
             App.preventNextGameplayControl = false;
             return;
         }
+        // The compact menus no longer cover the canvas, so scene taps reach this while a menu is up.
+        // Checked before the gameplay-controls overwrite too: places such as the backyard open their
+        // own menu from that overwrite, and each extra tap would stack another copy. Timed popups
+        // (a fishing catch) are not menus and must not swallow a mini-game's taps.
+        if (App.getMenuPanels().length) return;
         const runControlOverwrite = () => {
             if (!App.gameplayControlsOverwrite) return;
             if (App.gameplayControlsTriggerFeedback)
@@ -516,7 +521,6 @@ App.handlers = {
         if (App.disableGameplayControls || App.settings.classicMainMenuUI) {
             return runControlOverwrite();
         }
-        // The compact menus no longer cover the canvas, so scene taps reach this while a menu is up.
         if (App.haveAnyDisplays()) return;
         UI.lastClickedButton = null;
         App.playSound(`resources/sounds/ui_click_06.ogg`, true);
@@ -1377,6 +1381,18 @@ App.handlers = {
                     },
                 },
                 { type: "separator", _ignore: ignoreFirstDivider },
+                {
+                    // The rear display's sleep: dimmed and deaf to taps until a double tap.
+                    _ignore: !window.AndroidPhone?.sleep,
+                    // Inline icon, not `icon:` — that renders as a tiny corner badge.
+                    name: `<i class="fa-solid fa-power-off"></i> sleep`,
+                    class: "power-btn",
+                    onclick: () => {
+                        App.closeAllDisplays();
+                        try { window.AndroidPhone.sleep(); } catch (e) { console.warn('sleep failed', e); }
+                        return true;
+                    },
+                },
                 {
                     name: `gameplay settings`,
                     onclick: () => {
@@ -4423,6 +4439,10 @@ App.handlers = {
         });
     },
     open_underworld_menu: function () {
+        // The menu belongs to the Underworld Entrance (the reviver den); callers arrive from home,
+        // the trick-or-treat street or the devil town, so keep the entrance behind it.
+        if (App.currentScene !== App.scene.reviverDen)
+            App.setScene(App.scene.reviverDen);
         const CURRENCY_NAME = App.constants.UNDERWORLD_TREAT_CURRENCY;
         const CURRENCY_ICON = App.getFoodCSprite(
             App.definitions.food[CURRENCY_NAME]?.sprite,

@@ -106,8 +106,8 @@
         const canvas = App.drawer && App.drawer.canvas;
         if (!o || o.isRemoved || o.hidden || (walk && walk.key === envelopeFor) || !canvas) { seal.hidden = true; sealBadge.hidden = true; }
         else {
-            const r = canvas.getBoundingClientRect();
-            const k = r.width / canvas.width;
+            const r = App.drawer.gameClientRect();
+            const k = r.width / App.drawer.bounds.width;
             if (!r.width || !Number.isFinite(o.x) || !Number.isFinite(o.y)) { seal.hidden = true; sealBadge.hidden = true; }
             else {
                 const d = SEAL_GAME_PX * k;
@@ -162,11 +162,9 @@
         const canvas = App.drawer && App.drawer.canvas;
         const p = (evt.touches && evt.touches[0]) || evt;
         if (!canvas || !p || !Number.isFinite(p.clientX)) return;
-        const r = canvas.getBoundingClientRect();
-        if (!r.width || !r.height) return;
-        const px = (p.clientX - r.left) * (canvas.width / r.width);
-        const py = (p.clientY - r.top) * (canvas.height / r.height);
-        pressedOnEnvelope = Object2d.checkAabbCollision({ x: px, y: py, width: 1, height: 1 }, envelopeObj.getBoundingBox());
+        const g = App.drawer.clientToGame(p.clientX, p.clientY);
+        if (!g) return;
+        pressedOnEnvelope = Object2d.checkAabbCollision({ x: g.x, y: g.y, width: 1, height: 1 }, envelopeObj.getBoundingBox());
     };
     const onRelease = () => { pressedOnEnvelope = false; };
     document.addEventListener('mousedown', onPress);
@@ -318,8 +316,8 @@
 
     function envelopeRect() {
         const canvas = App.drawer && App.drawer.canvas;
-        const r = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0, width: 972 };
-        const k = canvas && canvas.width ? r.width / canvas.width || 6 : 6;
+        const r = canvas ? App.drawer.gameClientRect() : { left: 0, top: 0, width: 972 };
+        const k = canvas ? r.width / App.drawer.bounds.width || 6 : 6;
         if (!envelopeObj || envelopeObj.isRemoved) return { cx: r.left + 106 * k, cy: r.top + 38 * k };
         const b = envelopeObj.getBoundingBox();
         return { cx: r.left + (b.x + b.width / 2) * k, cy: r.top + (b.y + b.height / 2) * k };

@@ -27,6 +27,25 @@ window.PhoneWorld = window.PhoneWorld || {};
         return { left: canvasLeft(g, scale) + PLAY_X * scale, width: PLAY_W * scale };
     }
 
+    // Device px from the top of the display to the game area (the wrapper is centred vertically).
+    function gameTop(g, scale) {
+        return Math.max(0, Math.floor((g.heightPx - ART_H * scale) / 2));
+    }
+
+    // Whole art px the game canvas extends past the 162x96 game area on each side, so the
+    // canvas covers the entire display and the game draws the strips round it itself.
+    function canvasMargins(g, scale) {
+        const left = canvasLeft(g, scale);
+        const top = gameTop(g, scale);
+        const cells = (px) => Math.max(0, Math.ceil(px / scale));
+        return {
+            top: cells(top),
+            bottom: cells(g.heightPx - top - ART_H * scale),
+            left: cells(left),
+            right: cells(g.widthPx - left - ART_W * scale),
+        };
+    }
+
     // Device px from the display's top and right edges that a corner control keeps clear of.
     function cornerInset(g) {
         const r = Math.max(g.cornerPx || 0, 90);
@@ -75,6 +94,8 @@ window.PhoneWorld = window.PhoneWorld || {};
         const css = (px) => px / dpr + 'px';
         const style = document.documentElement.style;
         style.setProperty('--rear-scale', String(scale));
+        // CSS px per art px, unitless, for transform: scale() on DOM sprites laid over the canvas.
+        style.setProperty('--rear-art-px', String(scale / dpr));
         style.setProperty('--rear-game', css(ART_W * scale));
         style.setProperty('--rear-game-h', css(ART_H * scale));
         style.setProperty('--rear-left', css(canvasLeft(g, scale)));
@@ -91,18 +112,39 @@ window.PhoneWorld = window.PhoneWorld || {};
         const inset = cornerInset(g);
         style.setProperty('--rear-safe-top', css(Math.max(0, inset - Math.floor((g.heightPx - ART_H * scale) / 2))));
         style.setProperty('--rear-safe-right', css(Math.max(0, inset - (g.widthPx - canvasLeft(g, scale) - ART_W * scale))));
+        const m = canvasMargins(g, scale);
+        style.setProperty('--rear-canvas-left', css(-m.left * scale));
+        style.setProperty('--rear-canvas-top', css(-m.top * scale));
+        style.setProperty('--rear-canvas-w', css((ART_W + m.left + m.right) * scale));
+        style.setProperty('--rear-canvas-h', css((ART_H + m.top + m.bottom) * scale));
         ensure('phone-backdrop', 'canvas');
         ensure('phone-carousel', 'div');
         PhoneWorld.geometry = g;
         PhoneWorld.scale = scale;
-        return { scale, geometry: g };
+        PhoneWorld.margins = m;
+        applyMargins();
+        return { scale, geometry: g, margins: m };
+    }
+
+    // The drawer exists once App.init has started; Main.js runs it before the phone scripts, but
+    // retry for a while in case it is later.
+    let marginTries = 0;
+    function applyMargins() {
+        const d = typeof App !== 'undefined' && App.drawer;
+        if (d && typeof d.setMargins === 'function') {
+            marginTries = 0;
+            d.setMargins(PhoneWorld.margins);
+            return;
+        }
+        if (marginTries++ < 600) requestAnimationFrame(applyMargins);
     }
 
     PhoneWorld.pxRatio = pxRatio;
+    PhoneWorld.canvasMargins = canvasMargins;
     PhoneWorld.cornerInset = cornerInset;
     PhoneWorld.scaleFor = scaleFor;
     PhoneWorld.canvasLeft = canvasLeft;
     PhoneWorld.layout = layout;
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, playRect, canvasLeft, cornerInset, FALLBACK };
+    if (typeof module !== 'undefined' && module.exports) module.exports = { scaleFor, playRect, canvasLeft, cornerInset, canvasMargins, gameTop, FALLBACK };
 })();
