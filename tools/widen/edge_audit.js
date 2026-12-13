@@ -99,8 +99,8 @@ const CASES = [
 const SCAN = () => {
   const k = PhoneWorld.pxRatio();
   const g = PhoneWorld.geometry;
-  const canvas = App.drawer.canvas.getBoundingClientRect();
-  const playLeft = (canvas.left + 51 * (canvas.width / 162)) * k;
+  const game = App.drawer.gameClientRect();
+  const playLeft = (game.left + 51 * (game.width / 162)) * k;
   const right = g.widthPx;
   const bottom = g.heightPx - g.bottomBlockedPx;
   const SEL = 'button, input, select, textarea, a, [onclick], [choice], .generic-btn, .grid-item, .clickable, .list-item, .back-btn, .slider-arrow';
