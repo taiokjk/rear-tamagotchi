@@ -14,6 +14,9 @@ captures/
 # web tests
 node_modules/
 
+# python
+__pycache__/
+
 # signing material: never commit
 *.jks
 *.keystore
