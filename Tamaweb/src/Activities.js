@@ -2564,6 +2564,10 @@ class Activities {
         // forward onto it, so start one before it.
         let currentActivityIndex = (App.temp[tempId] ?? 1) - 2;
 
+        // The browser is a scene, not a sub-menu: whatever panel led here (e.g. "Stop fishing?") must
+        // close now, or the menu stack keeps it hidden and restores it when Home is pressed.
+        App.closeAllDisplays();
+
         App.setScene({
             ...scene,
             petY: '94%',
