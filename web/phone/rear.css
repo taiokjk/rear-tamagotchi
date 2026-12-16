@@ -751,6 +751,11 @@ c-sprite.ui-food {
 .screen-wrapper .directional-control__activity-name > .flex-dir-col {
     position: static !important;
 }
+/* .menu-animation's filled transform makes the title and the arrows' container each a stacking context; the
+   container comes later and overlaps the button's lower part, so it took those taps. A flex item takes z-index. */
+.screen-wrapper > .display > .flex.justify-center:has(.directional-control__activity-name) {
+    z-index: 2;
+}
 .screen-wrapper .directional-control__activity-name #list {
     position: absolute !important;
     top: var(--rear-safe-top) !important;
