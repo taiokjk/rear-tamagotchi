@@ -90,6 +90,7 @@ App.handlers = {
                                 };
                                 Activities.goToCurrentRabbitHole();
                                 App.save();
+                                App.handlers.sleep_on_inactivity();
                             },
                         }),
                     );
@@ -681,6 +682,7 @@ App.handlers = {
                                         App.closeAllDisplays();
                                         Activities.stayAtParents();
                                         App.save();
+                                        App.handlers.sleep_on_inactivity();
                                     },
                                 },
                                 {
@@ -1388,8 +1390,7 @@ App.handlers = {
                     name: `<i class="fa-solid fa-power-off"></i> sleep`,
                     class: "power-btn",
                     onclick: () => {
-                        App.closeAllDisplays();
-                        try { window.AndroidPhone.sleep(); } catch (e) { console.warn('sleep failed', e); }
+                        App.handlers.rear_sleep();
                         return true;
                     },
                 },
@@ -7005,8 +7006,31 @@ App.handlers = {
         App.vibrate();
     },
     sleep: function () {
+        const wasSleeping = App.pet.stats.is_sleeping;
         App.pet.sleep();
         App.save();
+        // Pet.sleep refuses some times (misbehaving, already rested); the display sleeps only with the pet.
+        if (!wasSleeping && App.pet.stats.is_sleeping) App.handlers.rear_sleep();
+    },
+    // The rear display's sleep (Settings > sleep): dimmed and deaf to taps until a double tap.
+    rear_sleep: function () {
+        if (!window.AndroidPhone?.sleep) return;
+        App.closeAllDisplays();
+        try { window.AndroidPhone.sleep(); } catch (e) { console.warn('sleep failed', e); }
+    },
+    // Screens where the pet is away and the only options are to wait or end it early (work, vacation,
+    // the parents' house). Their tap handler is marked, so the mark goes as soon as the screen hands
+    // the controls back, whichever way it ends.
+    inactivity_controls: function (onclick) {
+        onclick.isInactivityScreen = true;
+        return onclick;
+    },
+    is_inactivity_screen: function () {
+        return Boolean(App.disableGameplayControls && App.gameplayControlsOverwrite?.isInactivityScreen);
+    },
+    // Called where the player starts such an activity (not when a reload resumes one).
+    sleep_on_inactivity: function () {
+        if (App.handlers.is_inactivity_screen()) App.handlers.rear_sleep();
     },
     clean: function () {
         // todo: this belongs in activities

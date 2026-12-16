@@ -2102,6 +2102,7 @@ class Activities {
                 App.toggleGameplayControls(true);
                 App.setScene(App.scene.home);
                 Activities.goToCurrentRabbitHole(false);
+                App.handlers.sleep_on_inactivity();
             }
         })
     }
@@ -2964,7 +2965,7 @@ class Activities {
         const isAlreadyEnded = driverFn();
         if(isAlreadyEnded) return;
 
-        App.toggleGameplayControls(false, () => {
+        App.toggleGameplayControls(false, App.handlers.inactivity_controls(() => {
             App.displayConfirm(`
                 <div style="font-size: x-small;" class="solid-surface-stylized b-radius-10">
                     <i  class="fa-solid fa-clock" style="margin-right: 2px;"></i>
@@ -2989,7 +2990,7 @@ class Activities {
                     onclick: () => {}
                 }
             ])
-        });
+        }));
 
         if(!hasVisualizer){
             App.pet.triggerScriptedState('idle', App.INF, false, true, null)
@@ -4304,6 +4305,7 @@ class Activities {
         Activities.task_foam(
             () => {
                 vacationFn();
+                App.handlers.sleep_on_inactivity();
             },
         )
     }
@@ -4345,7 +4347,7 @@ class Activities {
             App.pet.stopMove();
         })
 
-        App.toggleGameplayControls(false, () => {
+        App.toggleGameplayControls(false, App.handlers.inactivity_controls(() => {
             App.displayConfirm(`Are you sure you want to end ${App.petDefinition.name}'s vacation?`, [
                 {
                     name: 'yes',
@@ -4357,7 +4359,7 @@ class Activities {
                     onclick: () => { }
                 }
             ])
-        });
+        }));
     }
     static async cookingGame({
         stirringSpeed = 0.001,
@@ -4762,7 +4764,7 @@ class Activities {
             return;
         }
 
-        App.toggleGameplayControls(false, () => {
+        App.toggleGameplayControls(false, App.handlers.inactivity_controls(() => {
             App.displayConfirm(`Pickup ${App.petDefinition.name} from their parents house?`, [
                 {
                     name: 'yes',
@@ -4776,7 +4778,7 @@ class Activities {
                     onclick: () => { }
                 }
             ])
-        });
+        }));
 
         App.setScene(App.scene.parentsHome);
 

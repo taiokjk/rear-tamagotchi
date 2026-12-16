@@ -34,6 +34,10 @@
 ## Notifications (Task 11)
 - `notice-machine.js` (pure state machine) and `notice-world.js` (envelope, walk, ring, letter) are injected after `notices.js`, before `phone-world.js`. Notice text is rendered only via textContent.
 
+## Rear sleep
+- `App.handlers.rear_sleep` is Settings > sleep (`AndroidPhone.sleep()`: dimmed, taps off until a double tap). It also runs when the pet is put to sleep (`App.handlers.sleep`, only if the pet actually falls asleep) and when the player starts a wait-or-end activity (job/outing, vacation, parents' house), not when a reload resumes one.
+- Those screens mark their tap handler with `App.handlers.inactivity_controls`; `is_inactivity_screen()` reads the mark. On them only, `sleep-tap.js` (before `phone-world.js`) turns a double tap into `rear_sleep`, swallowing the second tap.
+
 ## Widened engine (wide game, phase 1)
 - Canvas is 162x96 art px (972x576 device px at scale 6, device x 2..974, y 10..586). Art x 0..50 is the scenery strip by the lenses (no pet, NPC, item or tap target); the play area is art x 51..161.
 - `Tamaweb/src/PlayArea.js` (`{X: 51, width: 111}`, UMD) is the single source of truth. `'NN%'` x-positions, pet/animal wander, spawn, NPC move-in/out, egg and grime resolve against it (`Drawer` flag `usePlayArea`).
