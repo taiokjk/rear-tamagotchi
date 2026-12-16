@@ -86,6 +86,20 @@ body { position: relative; }
 }
 #room-dark.on { opacity: 1; }
 
+/* Corner clock (room.js), shown everywhere but the home room, which has its own wall clock. Drawn in art px
+   and scaled like the canvas; it sits in the bottom band, which shows but takes no touches, so it covers no control. */
+#corner-clock {
+    position: absolute;
+    left: calc(var(--rear-width) - var(--rear-corner-inset, 45px) - var(--corner-clock-w));
+    top: calc(var(--rear-height) - var(--rear-corner-inset, 45px) - var(--corner-clock-h));
+    width: var(--corner-clock-w);
+    height: var(--corner-clock-h);
+    image-rendering: pixelated;
+    pointer-events: none;
+    z-index: 40;
+}
+#corner-clock[hidden] { display: none; }
+
 .root {
     position: absolute;
     z-index: 1;

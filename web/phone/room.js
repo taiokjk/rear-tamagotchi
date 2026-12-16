@@ -242,6 +242,50 @@
 
     const minuteKey = (d) => d.getFullYear() * 1e8 + d.getMonth() * 1e6 + d.getDate() * 1e4 + d.getHours() * 100 + d.getMinutes();
 
+    // Everywhere but the home room (which has the wall clock): a small clock in the display's bottom-right corner.
+    // A DOM canvas over the game rather than an Object2d, so scenes, menus and mini-games cannot remove or cover it.
+    const CLOCK_W = 23;
+    const CLOCK_H = 9;
+    const cornerClock = makeCanvas(CLOCK_W, CLOCK_H);
+    cornerClock.id = 'corner-clock';
+    cornerClock.hidden = true;
+    cornerClock.style.setProperty('--corner-clock-w', `calc(${CLOCK_W}px * var(--rear-art-px, 2))`);
+    cornerClock.style.setProperty('--corner-clock-h', `calc(${CLOCK_H}px * var(--rear-art-px, 2))`);
+    (document.body || document.documentElement).appendChild(cornerClock);
+    let cornerClockKey = null;
+
+    function drawCornerClock(date) {
+        const x = cornerClock.getContext('2d');
+        x.clearRect(0, 0, CLOCK_W, CLOCK_H);
+        x.globalAlpha = 0.85;
+        x.fillStyle = INK;
+        x.fillRect(1, 0, CLOCK_W - 2, CLOCK_H);
+        x.fillRect(0, 1, CLOCK_W, CLOCK_H - 2);
+        x.globalAlpha = 1;
+        const t = M.clockDigits(date, state.hour12);
+        let cx = Math.round((CLOCK_W - (t.hh.length * 4 + 2 + textWidth(t.mm, 1))) / 2);
+        drawText(x, t.hh, cx, 2, WHITE);
+        cx += t.hh.length * 4;
+        x.fillStyle = WHITE;
+        x.fillRect(cx, 3, 1, 1);
+        x.fillRect(cx, 5, 1, 1);
+        drawText(x, t.mm, cx + 2, 2, WHITE);
+    }
+
+    function updateCornerClock() {
+        const show = loaded && !FAILED.has('font') && !!App.scene && !!App.currentScene && App.currentScene !== App.scene.home;
+        if (show) {
+            const now = new Date();
+            const k = minuteKey(now);
+            if (k !== cornerClockKey) {
+                cornerClockKey = k;
+                drawCornerClock(now);
+            }
+        }
+        if (cornerClock.hidden === show) cornerClock.hidden = !show;
+    }
+    setInterval(updateCornerClock, 1000);
+
     // Recolours a finished sprite canvas with the room's skin (WorldModel.skinFor) in place.
     let skin = null;
     const hex = (r, g, b) => ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
@@ -458,6 +502,7 @@
         const r = origSetScene.apply(this, args);
         objects = [];
         sceneObj = null;
+        updateCornerClock();
         if (App.currentScene === App.scene.home) {
             const mine = App.currentSceneObject;
             whenLoaded(() => {
@@ -489,6 +534,7 @@
     whenLoaded(() => {
         refresh();
         updateFlash();
+        updateCornerClock();
         if (App.currentScene === App.scene.home && !objects.length && App.currentSceneObject) buildRoom();
     });
 })();

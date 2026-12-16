@@ -120,6 +120,8 @@ window.PhoneWorld = window.PhoneWorld || {};
         const inset = cornerInset(g);
         style.setProperty('--rear-safe-top', css(Math.max(0, inset - Math.floor((g.heightPx - ART_H * scale) / 2))));
         style.setProperty('--rear-safe-right', css(Math.max(0, inset - (g.widthPx - canvasLeft(g, scale) - ART_W * scale))));
+        // The same inset from the display's own edges, for things laid out against the whole panel.
+        style.setProperty('--rear-corner-inset', css(inset));
         const m = canvasMargins(g, scale);
         style.setProperty('--rear-canvas-left', css(-m.left * scale));
         style.setProperty('--rear-canvas-top', css(-m.top * scale));
