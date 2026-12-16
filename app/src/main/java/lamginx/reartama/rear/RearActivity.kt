@@ -91,8 +91,59 @@ class RearActivity : Activity() {
                     val text = TextEntry.clean(intent.getStringExtra(EXTRA_TEXT).orEmpty(), TextEntry.MAX_VALUE)
                     web?.push("onTextResult(${TextEntry.resultJson(id, ok, text)})")
                 }
+                ACTION_MIRROR_VIEWFINDER ->
+                    if (intent.getBooleanExtra(EXTRA_MIRROR_ON, false)) {
+                        startMirror(
+                            MirrorMode.VIEWFINDER,
+                            intent.getFloatExtra(EXTRA_MIRROR_TOP, PetConfig.VIEWFINDER_TOP_DEFAULT),
+                            intent.getFloatExtra(EXTRA_MIRROR_BOTTOM, PetConfig.VIEWFINDER_BOTTOM_DEFAULT),
+                            intent.getBooleanExtra(EXTRA_MIRROR_FILL, false),
+                        )
+                    } else if (mirror.mode == MirrorMode.VIEWFINDER) {
+                        // Only its own: the camera closing does not end a full-screen mirror.
+                        mirror.hide()
+                    }
+                ACTION_MIRROR_BINDER -> mirror.onBinder(intent.getBundleExtra(EXTRA_BINDER)?.getBinder(EXTRA_BINDER))
             }
         }
+    }
+
+    private lateinit var mirror: RearMirror
+    private val edgeSwipe = EdgeSwipe()
+
+    /** The pet gives the window to a mirror of the main display; a sleep ends first, it would veil it. */
+    private fun startMirror(mode: MirrorMode, top: Float = 0f, bottom: Float = 1f, fill: Boolean = false) {
+        if (sleeping) endSleep()
+        mirror.show(mode, top, bottom, fill)
+    }
+
+    /**
+     * The mirror's gestures, read before anything else sees the touch. With a mirror showing
+     * nothing else does see it (the mirror is view-only): a swipe up, or in from a side, ends it.
+     * Over the pet only a swipe down from the top edge is taken, and only once it is one: the
+     * game has had the touch until then and is told it was cancelled.
+     */
+    private fun mirrorGesture(ev: MotionEvent): Boolean {
+        val gesture = when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { edgeSwipe.down(ev.x, ev.y, root.width, root.height); null }
+            MotionEvent.ACTION_MOVE -> edgeSwipe.move(ev.x, ev.y, root.height)
+            else -> { edgeSwipe.end(); null }
+        }
+        if (mirror.mode != MirrorMode.OFF) {
+            if (gesture == EdgeSwipe.Gesture.UP || gesture == EdgeSwipe.Gesture.IN_FROM_SIDE) {
+                mirror.hide()
+                // The rest of this swipe is not the game's.
+                swallowGesture = true
+            }
+            return true
+        }
+        if (gesture != EdgeSwipe.Gesture.DOWN_FROM_TOP) return false
+        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        swallowGesture = true
+        startMirror(MirrorMode.FULL)
+        return true
     }
 
     /**
@@ -120,10 +171,13 @@ class RearActivity : Activity() {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) mirror.onMainDisplayChanged()
             if (displayId != Panel.DISPLAY_ID) return
             val lit = getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.state == Display.STATE_ON
             if (lit == rearLit) return
             rearLit = lit
+            // A dark rear shows no mirror, so nothing is captured for it.
+            if (!lit) mirror.hide()
             // Lit again after going dark asleep: whatever woke it (a tap, a notification), the sleep is over.
             if (lit && sleeping) endSleep()
             syncRunning()
@@ -145,7 +199,7 @@ class RearActivity : Activity() {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowGesture = false
             return true
         }
-        if (!sleeping) return super.dispatchTouchEvent(ev)
+        if (!sleeping) return mirrorGesture(ev) || super.dispatchTouchEvent(ev)
         wakeTaps.onTouchEvent(ev)
         return true
     }
@@ -215,6 +269,15 @@ class RearActivity : Activity() {
             onOpenCamera = { runOnUiThread { openCamera() } },
         )
         installWeb(PetWebView(this, geometry, phoneBridge))
+        mirror = RearMirror(
+            this, root, geometry,
+            askBinder = { sendBroadcast(Intent(ACTION_MIRROR_BINDER_ASK).setPackage(packageName)) },
+            onMode = { sendBroadcast(Intent(ACTION_MIRROR_STATE).setPackage(packageName).putExtra(EXTRA_MIRROR_MODE, it.name)) },
+            keepAwake = { on ->
+                if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            },
+        )
         // Not exported: only the app (and this process) may take the window down. The shell
         // service never broadcasts to it; the app sends ACTION_FINISH itself (ShizukuBridge.hide).
         registerReceiver(
@@ -223,6 +286,7 @@ class RearActivity : Activity() {
                 addAction(ACTION_FINISH); addAction(ACTION_WEATHER); addAction(ACTION_UI_SCALE)
                 addAction(ACTION_NOTIFICATION); addAction(ACTION_NOTIFICATION_REMOVED); addAction(ACTION_NOTIFICATIONS_ACTIVE)
                 addAction(ACTION_TEXT_RESULT)
+                addAction(ACTION_MIRROR_VIEWFINDER); addAction(ACTION_MIRROR_BINDER)
             },
             Context.RECEIVER_NOT_EXPORTED,
         )
@@ -266,6 +330,8 @@ class RearActivity : Activity() {
     }
 
     override fun onStop() {
+        // Not showing, so not mirroring: the capture stops with the window.
+        mirror.hide()
         started = false
         phoneState.stop()
         syncRunning()
@@ -275,8 +341,12 @@ class RearActivity : Activity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
         if (keyCode == KeyEvent.KEYCODE_BACK) true else super.onKeyDown(keyCode, event)
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        if (keyCode == KeyEvent.KEYCODE_BACK) true else super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyUp(keyCode, event)
+        // HyperOS's own back gesture arrives as this key: it ends a mirror, and is still not the pet's.
+        if (mirror.mode != MirrorMode.OFF) mirror.hide()
+        return true
+    }
 
     @Deprecated("Back is consumed: the pet is not closed with it")
     override fun onBackPressed() = Unit
@@ -286,6 +356,7 @@ class RearActivity : Activity() {
         if (receiverRegistered) runCatching { unregisterReceiver(receiver) }
         // A window that dies asleep can no longer say it woke: the app would stand down for good.
         if (sleeping) { sleeping = false; sendDozing(false) }
+        mirror.destroy()
         web?.let { root.removeView(it); it.destroy() }
         web = null
         super.onDestroy()
@@ -487,6 +558,28 @@ class RearActivity : Activity() {
         /** Window to app: it let its display go (true) or took it back (false). Extra [EXTRA_DOZING]. */
         const val ACTION_DOZING = "lamginx.reartama.DOZING"
         const val EXTRA_DOZING = "dozing"
+
+        /**
+         * App to window: the camera's button. [EXTRA_MIRROR_ON] true shows the viewfinder band
+         * [EXTRA_MIRROR_TOP] to [EXTRA_MIRROR_BOTTOM] (fractions of the main display's height),
+         * filling the rear when [EXTRA_MIRROR_FILL]; false ends a viewfinder mirror. Package-scoped.
+         */
+        const val ACTION_MIRROR_VIEWFINDER = "lamginx.reartama.MIRROR_VIEWFINDER"
+        const val EXTRA_MIRROR_ON = "on"
+        const val EXTRA_MIRROR_TOP = "top"
+        const val EXTRA_MIRROR_BOTTOM = "bottom"
+        const val EXTRA_MIRROR_FILL = "fill"
+
+        /** Window to app: what the window is mirroring now, [EXTRA_MIRROR_MODE] a [MirrorMode] name. */
+        const val ACTION_MIRROR_STATE = "lamginx.reartama.MIRROR_STATE"
+        const val EXTRA_MIRROR_MODE = "mode"
+
+        /** Window to app: send the shell's mirror binder. */
+        const val ACTION_MIRROR_BINDER_ASK = "lamginx.reartama.MIRROR_BINDER_ASK"
+
+        /** App to window: the binder (an IRearMirror), in a Bundle under [EXTRA_BINDER]. Package-scoped. */
+        const val ACTION_MIRROR_BINDER = "lamginx.reartama.MIRROR_BINDER"
+        const val EXTRA_BINDER = "binder"
 
         /** The payload placed with the start (`am start --es state <payload>`); opaque to the shell. */
         const val EXTRA_PAYLOAD = "state"

@@ -33,6 +33,17 @@ class CameraFocusTest {
         assertFalse(FocusDump.cameraHoldsRear(dump(pet, camera), 1, 0))
     }
 
+    @Test fun `the camera app on the front is what the viewfinder button follows`() {
+        assertTrue(FocusDump.cameraAppFocused(dump(selfie, camera), 0))
+        assertTrue(FocusDump.cameraAppFocused(dump(pet, "com.android.camera/.SettingsActivity"), 0))
+    }
+
+    @Test fun `the gallery, the companion and the camera on the rear are not`() {
+        assertFalse(FocusDump.cameraAppFocused(dump(pet, "com.miui.gallery/.activity.ExternalPhotoPageActivity"), 0))
+        assertFalse(FocusDump.cameraAppFocused(dump(camera, selfie), 0))
+        assertFalse(FocusDump.cameraAppFocused(dump(camera, "com.miui.home/.launcher.Launcher"), 0))
+    }
+
     @Test fun `front camera in use, but not its companion`() {
         assertTrue(FocusDump.cameraInUse(dump(selfie, camera), 0))
         assertFalse(FocusDump.cameraInUse(dump(camera, selfie), 0))

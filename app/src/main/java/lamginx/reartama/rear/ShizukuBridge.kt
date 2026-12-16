@@ -65,7 +65,7 @@ class ShizukuBridge(private val context: Context) {
 
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(context.packageName, RearUserService::class.java.name))
-            .daemon(false).processNameSuffix("rear").debuggable(false).version(1)
+            .daemon(false).processNameSuffix("rear").debuggable(false).version(6)
     }
 
     private val connection = object : ServiceConnection {
@@ -267,6 +267,14 @@ class ShizukuBridge(private val context: Context) {
         return try { svc.wakeOwn(display) } catch (e: Exception) { lost("wakeOwn", e); false }
     }
 
+    /** Brings the window to the front of the rear. False when there is none (or unbound). */
+    fun raise(): Boolean {
+        val display = rearDisplayId()
+        val svc = service ?: return false
+        if (display < 0) return false
+        return try { svc.raise(display) } catch (e: Exception) { lost("raise", e); false }
+    }
+
     fun setDozing(value: Boolean) {
         dozing = value
         runCatching { service?.setDozing(value) }
@@ -314,6 +322,30 @@ class ShizukuBridge(private val context: Context) {
     fun setRearBrightnessAuto(auto: Boolean): Boolean {
         val svc = awaitService() ?: return false
         return try { svc.setRearBrightnessAuto(auto); true } catch (e: Exception) { lost("rear brightness mode", e); false }
+    }
+
+    /** The shell's screen mirror (an IRearMirror), for the rear window's process. Blocks while it binds. */
+    fun mirrorBinder(): IBinder? {
+        val svc = awaitService() ?: return null
+        return try { svc.mirror() } catch (e: Exception) { lost("mirror binder", e); null }
+    }
+
+    /** Whether the system camera app has the front display; null when the service cannot be asked. */
+    fun cameraOnFront(): Boolean? {
+        val svc = service ?: run { bindWhenReachable(); return null }
+        return try { svc.cameraOnFront() } catch (e: Exception) { lost("cameraOnFront", e); null }
+    }
+
+    /** Registers [listener] for the camera app's use of a camera; false when unbound or the shell cannot watch. */
+    fun watchCamera(listener: lamginx.reartama.ICameraListener): Boolean {
+        val svc = service ?: return false
+        return try { svc.watchCamera(listener) } catch (e: Exception) { lost("watchCamera", e); false }
+    }
+
+    /** Lets the app draw over other apps, for the camera's button. Blocks while it binds. */
+    fun allowOverlay(): Boolean {
+        val svc = awaitService() ?: return false
+        return try { svc.allowOverlay() } catch (e: Exception) { lost("overlay permission", e); false }
     }
 
     private companion object {

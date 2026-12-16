@@ -222,6 +222,8 @@ class MainActivity : Activity() {
             },
         )
 
+        addViewfinderSettings()
+
         content.addView(
             Button(this).apply {
                 this.text = "Show on back"
@@ -310,6 +312,105 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Allowed from shell when Shizuku is there, which spares the trip to Settings; otherwise Settings. */
+    private fun onOverlayTapped(step: Setup.Step) {
+        if (step.satisfied == true || !shizuku.ready) { open(step); return }
+        thread {
+            val allowed = bridge.allowOverlay()
+            runOnUiThread { if (allowed) render() else open(step) }
+        }
+    }
+
+    /**
+     * Where the camera's viewfinder is on the front screen, and how it is shown on the back. The
+     * band is told to the service each time an edge is let go, so a viewfinder already on the
+     * back follows it: the way to set it is to watch the back while moving these.
+     */
+    private fun addViewfinderSettings() {
+        content.addView(text("Camera viewfinder on the back", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) })
+        content.addView(
+            text(
+                "A button over the camera app shows this part of the front screen on the back: " +
+                    "from the top edge to the bottom edge below, as shares of the screen's height. " +
+                    "Swiping down from the top edge of the back shows the whole front screen instead.",
+                13f, colour = Color.GRAY,
+            ),
+        )
+        val (top, bottom) = config.viewfinderBand()
+        val minSpan = (PetConfig.VIEWFINDER_MIN_SPAN * VIEWFINDER_STEPS).roundToInt()
+        val topLabel = text("", 14f)
+        val bottomLabel = text("", 14f)
+        val topBar = SeekBar(this).apply { max = VIEWFINDER_STEPS; progress = (top * VIEWFINDER_STEPS).roundToInt() }
+        val bottomBar = SeekBar(this).apply { max = VIEWFINDER_STEPS; progress = (bottom * VIEWFINDER_STEPS).roundToInt() }
+        val label = {
+            topLabel.text = "Top edge: ${"%.1f".format(topBar.progress * 100f / VIEWFINDER_STEPS)}%"
+            bottomLabel.text = "Bottom edge: ${"%.1f".format(bottomBar.progress * 100f / VIEWFINDER_STEPS)}%"
+        }
+        val store = {
+            update {
+                it.copy(
+                    viewfinderTop = topBar.progress.toFloat() / VIEWFINDER_STEPS,
+                    viewfinderBottom = bottomBar.progress.toFloat() / VIEWFINDER_STEPS,
+                )
+            }
+            viewfinderChanged()
+        }
+        // Each edge pushes the other ahead of it, so the band is never thinner than its least.
+        val listener = { moved: SeekBar, other: SeekBar, isTop: Boolean ->
+            object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    if (isTop) {
+                        if (value > VIEWFINDER_STEPS - minSpan) moved.progress = VIEWFINDER_STEPS - minSpan
+                        if (other.progress < moved.progress + minSpan) other.progress = moved.progress + minSpan
+                    } else {
+                        if (value < minSpan) moved.progress = minSpan
+                        if (other.progress > moved.progress - minSpan) other.progress = moved.progress - minSpan
+                    }
+                    label()
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = store()
+            }
+        }
+        topBar.setOnSeekBarChangeListener(listener(topBar, bottomBar, true))
+        bottomBar.setOnSeekBarChangeListener(listener(bottomBar, topBar, false))
+        label()
+        content.addView(topLabel)
+        content.addView(topBar)
+        content.addView(bottomLabel)
+        content.addView(bottomBar)
+        content.addView(
+            CheckBox(this).apply {
+                this.text = "Fill the back (crops the picture)"
+                isChecked = config.viewfinderFill
+                setOnCheckedChangeListener { _, fill ->
+                    update { it.copy(viewfinderFill = fill) }
+                    viewfinderChanged()
+                }
+            },
+        )
+        content.addView(
+            Button(this).apply {
+                this.text = "Reset viewfinder area"
+                setOnClickListener {
+                    update {
+                        it.copy(
+                            viewfinderTop = PetConfig.VIEWFINDER_TOP_DEFAULT,
+                            viewfinderBottom = PetConfig.VIEWFINDER_BOTTOM_DEFAULT,
+                        )
+                    }
+                    viewfinderChanged()
+                    render()
+                }
+            },
+        )
+    }
+
+    private fun viewfinderChanged() {
+        sendBroadcast(Intent(PetService.ACTION_VIEWFINDER_CHANGED).setPackage(packageName))
+    }
+
     private fun stepRow(step: Setup.Step): View {
         val tick = when (step.satisfied) {
             true -> "\u2713 "
@@ -335,6 +436,7 @@ class MainActivity : Activity() {
                                 postDelayed({ render() }, 1_000)
                             } else open(step)
                         Setup.Row.XIAOMI_REAR -> onXiaomiRearTapped()
+                        Setup.Row.OVERLAY -> onOverlayTapped(step)
                         else -> open(step)
                     }
                 }
@@ -373,5 +475,7 @@ class MainActivity : Activity() {
         const val FIX_TIMEOUT_MS = 15_000L
         const val HIDE_SETTLE_MS = 1_500L
         const val REQUEST_LOCATION = 4118
+        /** The viewfinder's edges move in thousandths of the screen's height: 2.6 px on this phone. */
+        const val VIEWFINDER_STEPS = 1000
     }
 }

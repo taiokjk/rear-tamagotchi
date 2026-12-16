@@ -10,8 +10,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.camera2.CameraManager
 import android.hardware.display.DisplayManager
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
@@ -23,14 +27,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import lamginx.reartama.ICameraListener
 import lamginx.reartama.Panel
 import lamginx.reartama.R
 import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.WeatherApi
 import lamginx.reartama.data.WeatherReading
+import lamginx.reartama.rear.MirrorMode
 import lamginx.reartama.rear.RearActivity
 import lamginx.reartama.rear.ShizukuBridge
 import lamginx.reartama.ui.MainActivity
@@ -121,13 +128,150 @@ class PetService : Service() {
                     bridge.setDozing(dozing)
                     PanelAwake.setDozing(dozing)
                 }
+                RearActivity.ACTION_MIRROR_BINDER_ASK -> scope.launch { safely("mirror binder") { sendMirrorBinder() } }
+                RearActivity.ACTION_MIRROR_STATE -> {
+                    viewfinderOn = MirrorMode.parse(intent.getStringExtra(RearActivity.EXTRA_MIRROR_MODE)) == MirrorMode.VIEWFINDER
+                    viewfinderButton.setActive(viewfinderOn)
+                }
+                ACTION_VIEWFINDER_CHANGED -> {
+                    if (viewfinderButton.showing) viewfinderButton.show(ConfigStore.load(this@PetService).viewfinderBand())
+                    if (viewfinderOn) sendViewfinder(on = true)
+                }
                 Intent.ACTION_SCREEN_OFF -> {
+                    cameraKicks.trySend(Unit)
                     relightAfterLock()
                     scope.launch { safely("lock supervise") { supervise() } }
                 }
-                else -> scope.launch { safely("screen supervise") { supervise(afterUnlock = intent?.action == Intent.ACTION_USER_PRESENT) } }
+                else -> {
+                    cameraKicks.trySend(Unit)
+                    scope.launch { safely("screen supervise") { supervise(afterUnlock = intent?.action == Intent.ACTION_USER_PRESENT) } }
+                }
             }
         }
+    }
+
+    // -- the camera's viewfinder button --------------------------------------------------------
+
+    private lateinit var viewfinderButton: ViewfinderButton
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** The rear window said it is showing the viewfinder. */
+    @Volatile private var viewfinderOn = false
+
+    /** The camera app has the main display, as last read; the button is up while it does. */
+    @Volatile private var cameraInFront = false
+
+    @Volatile private var camerasOpen = 0
+    @Volatile private var lastCameraEventAt = 0L
+    @Volatile private var lastCameraCloseAt = 0L
+    private val openCameras = HashSet<String>()
+
+    /** Wakes [watchCamera]; one kept while it is busy, so none is lost to its stopping. */
+    private val cameraKicks = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * A camera opening or closing is the only cheap sign that the camera app may have come or
+     * gone; which app has the screen is the shell's to say, and it is asked only around these.
+     */
+    private val cameraAvailability = object : CameraManager.AvailabilityCallback() {
+        override fun onCameraUnavailable(cameraId: String) = cameraUse(cameraId, open = true)
+        override fun onCameraAvailable(cameraId: String) = cameraUse(cameraId, open = false)
+    }
+
+    /**
+     * The shell's word on the camera app's use of a camera. The callback above misses the camera
+     * app on HyperOS: it opens vendor camera ids that this app's CameraManager does not list.
+     */
+    private val shellCameraListener = object : ICameraListener.Stub() {
+        override fun cameraInUse(inUse: Boolean) {
+            mainHandler.post { cameraUse(SHELL_CAMERA_ID, inUse) }
+        }
+    }
+
+    /** Main thread. A camera [cameraId] opened or closed: the watcher looks at what is in front. */
+    private fun cameraUse(cameraId: String, open: Boolean) {
+        // Every camera is reported available on registering: only one that was open has closed.
+        if (open) { if (!openCameras.add(cameraId)) return } else { if (!openCameras.remove(cameraId)) return }
+        camerasOpen = openCameras.size
+        lastCameraEventAt = SystemClock.elapsedRealtime()
+        if (!open) lastCameraCloseAt = lastCameraEventAt
+        cameraKicks.trySend(Unit)
+    }
+
+    /** Follows the camera app on and off the main display for as long as [CameraWatch] says to. */
+    private suspend fun watchCamera() {
+        for (kick in cameraKicks) {
+            while (true) {
+                // Under a dark screen the camera may still hold the focus; nobody is framing anything.
+                val screenOn = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON
+                val front = if (screenOn) bridge.cameraOnFront() else false
+                // No answer (the shell is not bound yet) changes nothing; it is asked again.
+                if (front != null && front != cameraInFront) {
+                    Log.i(TAG, "camera app ${if (front) "came to" else "left"} the front ($camerasOpen camera(s) open)")
+                    cameraInFront = front
+                    mainHandler.post { onCameraFront(front) }
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (!screenOn || !CameraWatch.keepPolling(camerasOpen, now - lastCameraCloseAt, cameraInFront)) break
+                delay(CameraWatch.pollDelay(now - lastCameraEventAt))
+            }
+        }
+    }
+
+    private fun onCameraFront(front: Boolean) {
+        if (front) {
+            viewfinderButton.show(ConfigStore.load(this).viewfinderBand())
+        } else {
+            viewfinderButton.hide()
+            // The camera closed: its viewfinder leaves the rear with it.
+            if (viewfinderOn) sendViewfinder(on = false)
+        }
+    }
+
+    private fun onViewfinderTapped() {
+        if (viewfinderOn) {
+            // Taken as off here too: a window that died mirroring never said it stopped.
+            viewfinderOn = false
+            viewfinderButton.setActive(false)
+            sendViewfinder(on = false)
+            return
+        }
+        sendViewfinder(on = true)
+        scope.launch {
+            // The camera's rear splash is in front of the window: the window comes up over it.
+            // It is translucent, so the splash is only paused under it, and the camera lives
+            // (a stopped splash finishes the camera).
+            safely("viewfinder raise") { bridge.raise() }
+            // A rear that is dark, or asleep on purpose, is lit for it.
+            safely("viewfinder wake") { bridge.wakeOwn() }
+        }
+    }
+
+    private fun sendViewfinder(on: Boolean) {
+        val config = ConfigStore.load(this)
+        val (top, bottom) = config.viewfinderBand()
+        sendBroadcast(
+            Intent(RearActivity.ACTION_MIRROR_VIEWFINDER).setPackage(packageName)
+                .putExtra(RearActivity.EXTRA_MIRROR_ON, on)
+                .putExtra(RearActivity.EXTRA_MIRROR_TOP, top)
+                .putExtra(RearActivity.EXTRA_MIRROR_BOTTOM, bottom)
+                .putExtra(RearActivity.EXTRA_MIRROR_FILL, config.viewfinderFill),
+        )
+    }
+
+    /**
+     * The window asked for the shell's mirror: only that binder is handed over, in a Bundle (an
+     * Intent carries a binder no other way). The window's process runs the game's web page, so
+     * it gets the two calls it needs and none of the rest of the shell service.
+     */
+    private fun sendMirrorBinder() {
+        val binder = bridge.mirrorBinder()
+        // Answered even without one, so the window goes back to the pet now rather than sitting black until it gives up.
+        if (binder == null) Log.w(TAG, "no shell service to mirror with (is Shizuku running?)")
+        sendBroadcast(
+            Intent(RearActivity.ACTION_MIRROR_BINDER).setPackage(packageName)
+                .putExtra(RearActivity.EXTRA_BINDER, Bundle().apply { putBinder(RearActivity.EXTRA_BINDER, binder) }),
+        )
     }
 
     override fun onCreate() {
@@ -137,6 +281,7 @@ class PetService : Service() {
         displays = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         panelPower = PanelPower(on = panelOn())
         displays.registerDisplayListener(displayListener, null)
+        viewfinderButton = ViewfinderButton(this, ::onViewfinderTapped)
 
         ContextCompat.registerReceiver(this, receiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -151,7 +296,14 @@ class PetService : Service() {
             addAction(RearActivity.ACTION_WEATHER_REQUEST)
             addAction(ACTION_UNIT_CHANGED)
             addAction(NotificationRelay.ACTION_WAKE_REAR)
+            addAction(RearActivity.ACTION_MIRROR_BINDER_ASK)
+            addAction(RearActivity.ACTION_MIRROR_STATE)
+            addAction(ACTION_VIEWFINDER_CHANGED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        scope.launch { watchCamera() }
+        runCatching { getSystemService(CameraManager::class.java).registerAvailabilityCallback(cameraAvailability, mainHandler) }
+            .onFailure { Log.w(TAG, "cannot watch for the camera: $it") }
 
         val api = WeatherApi(OkHttpClient())
         val poll = WeatherPoll(
@@ -163,7 +315,17 @@ class PetService : Service() {
         scope.launch { poll.run() }
 
         // Supervision runs the moment the shell service connects: a null isAlive() is not an answer.
-        bridge.onConnected = { scope.launch { safely("connected supervise") { supervise() } } }
+        bridge.onConnected = {
+            // A shell that died with the camera in use never said it closed; the new one says again if it is.
+            mainHandler.post { cameraUse(SHELL_CAMERA_ID, open = false) }
+            scope.launch {
+                safely("camera watch") { if (!bridge.watchCamera(shellCameraListener)) Log.w(TAG, "the shell cannot watch the camera app") }
+                // One look at what is in front: a camera opened before this shell existed raises no event of its own.
+                lastCameraEventAt = SystemClock.elapsedRealtime()
+                cameraKicks.trySend(Unit)
+            }
+            scope.launch { safely("connected supervise") { supervise() } }
+        }
 
         scope.launch {
             while (isActive) {
@@ -346,6 +508,11 @@ class PetService : Service() {
         bridge.onConnected = {}
         displays.unregisterDisplayListener(displayListener)
         runCatching { unregisterReceiver(receiver) }
+        runCatching { getSystemService(CameraManager::class.java).unregisterAvailabilityCallback(cameraAvailability) }
+        mainHandler.removeCallbacksAndMessages(null)
+        viewfinderButton.hide()
+        // With the service goes the button that would turn it off.
+        if (viewfinderOn) sendViewfinder(on = false)
         scope.cancel()
         super.onDestroy()
     }
@@ -368,6 +535,11 @@ class PetService : Service() {
         const val ACTION_SHOW = "lamginx.reartama.SHOW"
         /** Settings to service: the temperature unit changed, so send the weather again. Package-scoped. */
         const val ACTION_UNIT_CHANGED = "lamginx.reartama.UNIT_CHANGED"
+        /** Settings to service: the viewfinder's band or its fill changed. Package-scoped. */
+        const val ACTION_VIEWFINDER_CHANGED = "lamginx.reartama.VIEWFINDER_CHANGED"
+
+        /** The shell's report of the camera app, kept beside the camera ids CameraManager lists. */
+        private const val SHELL_CAMERA_ID = "shell:camera-app"
 
         /** Starts (or re-places) the pet, lit: somebody asked. */
         fun start(c: Context) {

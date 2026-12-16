@@ -7,5 +7,12 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowFullscreen">true</item>
+        <!--
+          Translucent, though it paints itself black: whatever is under the pet is then only
+          paused, not stopped. Opened on the front, the camera puts a splash on the rear and
+          finishes itself when that splash is stopped (MainScreenSelfieActivity.onStop), so an
+          opaque pet raised over it for the viewfinder closed the camera (measured 2026-12-14).
+        -->
+        <item name="android:windowIsTranslucent">true</item>
     </style>
 </resources>

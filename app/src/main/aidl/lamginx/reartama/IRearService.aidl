@@ -1,5 +1,7 @@
 package lamginx.reartama;
 
+import lamginx.reartama.ICameraListener;
+
 /** Runs inside Shizuku's shell-privileged process (uid 2000). */
 interface IRearService {
     // Shizuku-reserved destroy transaction id.
@@ -61,4 +63,26 @@ interface IRearService {
      * command (the activity reads it from the app's process).
      */
     boolean openTextEntry() = 16;
+
+    /** The screen mirror's own binder (an IRearMirror), for the rear window's process. */
+    IBinder mirror() = 18;
+
+    /** Whether the system camera app has the main display's focus right now. */
+    boolean cameraOnFront() = 19;
+
+    /** Allow this app to draw over other apps (appops SYSTEM_ALERT_WINDOW), for the camera's button. */
+    boolean allowOverlay() = 20;
+
+    /**
+     * Tell listener whenever the system camera app starts or stops using a camera (its CAMERA
+     * app-op going active), and once now if it already is. One listener: a new one replaces it.
+     * False when the shell cannot watch app-ops.
+     */
+    boolean watchCamera(ICameraListener listener) = 21;
+
+    /**
+     * Bring the existing window to the front of displayId (over the camera's rear splash, for
+     * the viewfinder). False when there is no window, or the other build's has the display.
+     */
+    boolean raise(int displayId) = 22;
 }

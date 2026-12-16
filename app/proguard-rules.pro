@@ -4,3 +4,7 @@
 -keep class lamginx.reartama.rear.RearUserService { *; }
 -keep interface lamginx.reartama.IRearService { *; }
 -keep class lamginx.reartama.IRearService$Stub { *; }
+-keep interface lamginx.reartama.IRearMirror { *; }
+-keep class lamginx.reartama.IRearMirror$Stub { *; }
+-keep interface lamginx.reartama.ICameraListener { *; }
+-keep class lamginx.reartama.ICameraListener$Stub { *; }

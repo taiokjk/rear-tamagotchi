@@ -12,7 +12,7 @@ import rikka.shizuku.Shizuku
 /** What has to be true before the pet can live on the rear display, and whether it is. */
 object Setup {
 
-    enum class Row { SHIZUKU, XIAOMI_REAR, NOTIFICATION_ACCESS, BATTERY, AUTOSTART }
+    enum class Row { SHIZUKU, XIAOMI_REAR, NOTIFICATION_ACCESS, OVERLAY, BATTERY, AUTOSTART }
 
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     const val XIAOMI_REAR_APP = "com.xiaomi.subscreencenter"
@@ -84,6 +84,16 @@ object Setup {
                 "Lets the pet carry notifications into its world.",
                 satisfied = notificationAccess(context),
                 open = { Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS") },
+            ),
+            Step(
+                Row.OVERLAY, "Display over other apps",
+                "For the small button over the camera app that puts its viewfinder on the back. " +
+                    "Tap to allow it (through Shizuku when it is running, otherwise in Settings).",
+                satisfied = Settings.canDrawOverlays(context),
+                open = {
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                        .setData(Uri.fromParts("package", context.packageName, null))
+                },
             ),
             Step(
                 Row.BATTERY, "No battery restrictions",

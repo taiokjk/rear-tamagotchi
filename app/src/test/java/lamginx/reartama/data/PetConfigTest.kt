@@ -39,6 +39,28 @@ class PetConfigTest {
         assertEquals(config, Json.decodeFromString<PetConfig>(Json.encodeToString(config)))
     }
 
+    @Test fun `the viewfinder defaults to the 3 to 4 photo band, fitted`() {
+        val config = PetConfig()
+        assertEquals(0.134f to 0.753f, config.viewfinderBand())
+        assertEquals(false, config.viewfinderFill)
+    }
+
+    @Test fun `a viewfinder band round trips`() {
+        val config = PetConfig(viewfinderTop = 0.2f, viewfinderBottom = 0.9f, viewfinderFill = true)
+        val back = Json.decodeFromString<PetConfig>(Json.encodeToString(config))
+        assertEquals(config, back)
+        assertEquals(0.2f to 0.9f, back.viewfinderBand())
+    }
+
+    @Test fun `a band that is not one reads as the default`() {
+        val default = PetConfig.VIEWFINDER_TOP_DEFAULT to PetConfig.VIEWFINDER_BOTTOM_DEFAULT
+        assertEquals(default, PetConfig(viewfinderTop = 0.8f, viewfinderBottom = 0.3f).viewfinderBand())
+        assertEquals(default, PetConfig(viewfinderTop = 0.5f, viewfinderBottom = 0.52f).viewfinderBand())
+        assertEquals(default, PetConfig(viewfinderTop = -0.1f, viewfinderBottom = 0.5f).viewfinderBand())
+        assertEquals(default, PetConfig(viewfinderTop = 0.1f, viewfinderBottom = 1.2f).viewfinderBand())
+        assertEquals(default, PetConfig(viewfinderTop = Float.NaN, viewfinderBottom = 0.5f).viewfinderBand())
+    }
+
     @Test fun `ui scale round trips and is clamped`() {
         val config = PetConfig(rearUiScale = 1.8f)
         assertEquals(config, Json.decodeFromString<PetConfig>(Json.encodeToString(config)))

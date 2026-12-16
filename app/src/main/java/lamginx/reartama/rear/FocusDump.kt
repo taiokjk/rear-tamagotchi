@@ -34,6 +34,17 @@ object FocusDump {
     }
 
     /**
+     * The system camera app itself has [displayId]'s focus: the viewfinder (or a page of the
+     * camera's own), not the gallery and not the companion. What the viewfinder button follows.
+     */
+    fun cameraAppFocused(dump: String, displayId: Int): Boolean {
+        val c = focusedComponent(dump, displayId) ?: return false
+        return c.substringBefore('/') == CAMERA_PACKAGE && !c.endsWith(SELFIE_COMPANION)
+    }
+
+    const val CAMERA_PACKAGE = "com.android.camera"
+
+    /**
      * Whether the camera in front of the pet on [rearId] is one to leave alone, whoever opened it.
      *
      * Opened on the front, the camera puts MainScreenSelfieActivity on the rear by itself and

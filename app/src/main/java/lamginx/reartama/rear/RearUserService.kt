@@ -64,7 +64,168 @@ class RearUserService : IRearService.Stub {
 
     override fun destroy() {
         keepAlive?.interrupt()
+        stopMirror("the service is going")
+        stopCameraWatch()
         exitProcess(0)
+    }
+
+    // -- the screen mirror -----------------------------------------------------------------
+
+    private val mirrorLock = Any()
+    private var mirrorDisplay: android.hardware.display.VirtualDisplay? = null
+    private var mirrorClient: android.os.IBinder? = null
+
+    /** A mirror is being shown: the rear is kept awake for it ([syncRearTimeout]). */
+    @Volatile private var mirroring = false
+
+    private val mirrorDeath = android.os.IBinder.DeathRecipient { stopMirror("the window's process died") }
+
+    private val mirror = object : lamginx.reartama.IRearMirror.Stub() {
+        override fun start(surface: android.view.Surface?, width: Int, height: Int, client: android.os.IBinder?): Boolean =
+            startMirror(surface, width, height, client)
+
+        override fun stop(client: android.os.IBinder?) {
+            // The viewfinder (main process) and the full mirror (the window's) each stop their own.
+            synchronized(mirrorLock) {
+                if (mirrorClient !== client) return
+                stopMirror("asked")
+            }
+        }
+    }
+
+    override fun mirror(): android.os.IBinder = mirror
+
+    /**
+     * Mirrors the main display into [surface], the way scrcpy does: shell uid may create a
+     * virtual display that mirrors another (CAPTURE_VIDEO_OUTPUT), with no consent dialog and
+     * no MediaProjection session. The virtual display IS the capture: it exists from here to
+     * [stopMirror], and nothing reads the screen outside that.
+     */
+    private fun startMirror(surface: android.view.Surface?, width: Int, height: Int, client: android.os.IBinder?): Boolean {
+        synchronized(mirrorLock) {
+            releaseMirrorLocked()
+            if (surface == null || !surface.isValid || width <= 0 || height <= 0 || client == null) return false
+            val display = try {
+                // Hidden, and static: `DisplayManager.createVirtualDisplay(name, w, h, displayIdToMirror, surface)`,
+                // there since Android 14. A shell process is not held to the hidden-API list, but asking costs nothing.
+                runCatching { org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("") }
+                android.hardware.display.DisplayManager::class.java.getMethod(
+                    "createVirtualDisplay",
+                    String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType, android.view.Surface::class.java,
+                ).invoke(null, MIRROR_DISPLAY_NAME, width, height, MAIN_DISPLAY_ID, surface) as? android.hardware.display.VirtualDisplay
+            } catch (e: Throwable) {
+                Log.e(TAG, "mirror: no virtual display", (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e)
+                null
+            } ?: return false
+            try {
+                client.linkToDeath(mirrorDeath, 0)
+            } catch (e: android.os.RemoteException) {
+                display.release()
+                return false
+            }
+            mirrorDisplay = display
+            mirrorClient = client
+            mirroring = true
+            Log.i(TAG, "mirror: display $MAIN_DISPLAY_ID -> ${width}x$height (virtual display ${display.display?.displayId})")
+        }
+        syncRearTimeout()
+        return true
+    }
+
+    private fun stopMirror(why: String) {
+        synchronized(mirrorLock) {
+            if (mirrorDisplay == null) return
+            releaseMirrorLocked()
+            Log.i(TAG, "mirror: stopped ($why)")
+        }
+        syncRearTimeout()
+    }
+
+    private fun releaseMirrorLocked() {
+        mirroring = false
+        runCatching { mirrorClient?.unlinkToDeath(mirrorDeath, 0) }
+        mirrorClient = null
+        runCatching { mirrorDisplay?.release() }.onFailure { Log.w(TAG, "mirror: release failed: $it") }
+        mirrorDisplay = null
+    }
+
+    // -- the camera app's use of a camera ------------------------------------------------------
+
+    private val cameraLock = Any()
+    private var cameraListener: lamginx.reartama.ICameraListener? = null
+    private var cameraOps: android.app.AppOpsManager? = null
+
+    private val cameraListenerDeath = android.os.IBinder.DeathRecipient {
+        synchronized(cameraLock) { cameraListener = null }
+    }
+
+    private val cameraOpActive = android.app.AppOpsManager.OnOpActiveChangedListener { _, _, packageName, active ->
+        if (packageName == FocusDump.CAMERA_PACKAGE) tellCamera(active)
+    }
+
+    /**
+     * The camera app's CAMERA app-op going active is the one sign of it that does not depend on
+     * which camera it opened: HyperOS's camera opens vendor ids hidden from every other app's
+     * CameraManager. Watching app-ops takes WATCH_APPOPS, which shell holds.
+     */
+    override fun watchCamera(listener: lamginx.reartama.ICameraListener?): Boolean {
+        val ctx = context ?: return false
+        val ops = ctx.getSystemService(android.app.AppOpsManager::class.java) ?: return false
+        synchronized(cameraLock) {
+            cameraListener?.let { runCatching { it.asBinder().unlinkToDeath(cameraListenerDeath, 0) } }
+            cameraListener = listener?.takeIf { runCatching { it.asBinder().linkToDeath(cameraListenerDeath, 0) }.isSuccess }
+            if (cameraOps == null) {
+                try {
+                    ops.startWatchingActive(arrayOf(android.app.AppOpsManager.OPSTR_CAMERA), { it.run() }, cameraOpActive)
+                    cameraOps = ops
+                } catch (e: Exception) {
+                    Log.w(TAG, "cannot watch the camera app-op: $e")
+                    return false
+                }
+            }
+        }
+        // A camera already in use when the app (re)connects would otherwise go unseen until it closes.
+        val inUse = runCatching {
+            val uid = ctx.packageManager.getPackageUid(FocusDump.CAMERA_PACKAGE, 0)
+            ops.isOpActive(android.app.AppOpsManager.OPSTR_CAMERA, uid, FocusDump.CAMERA_PACKAGE)
+        }.getOrDefault(false)
+        Log.i(TAG, "watching the camera app (in use now: $inUse)")
+        if (inUse) tellCamera(true)
+        return true
+    }
+
+    private fun tellCamera(inUse: Boolean) {
+        val l = synchronized(cameraLock) { cameraListener }
+        Log.i(TAG, "camera app ${if (inUse) "using" else "done with"} a camera${if (l == null) ", nobody listening" else ""}")
+        if (l == null) return
+        try {
+            l.cameraInUse(inUse)
+        } catch (e: android.os.RemoteException) {
+            synchronized(cameraLock) { if (cameraListener === l) cameraListener = null }
+        }
+    }
+
+    private fun stopCameraWatch() {
+        synchronized(cameraLock) {
+            cameraOps?.let { ops -> runCatching { ops.stopWatchingActive(cameraOpActive) } }
+            cameraOps = null
+            cameraListener = null
+        }
+    }
+
+    /** Whether the system camera app has the front display: what the viewfinder button follows. */
+    override fun cameraOnFront(): Boolean = FocusDump.cameraAppFocused(exec(FOCUS_CMD), MAIN_DISPLAY_ID)
+
+    /**
+     * "Display over other apps", for the button over the camera: what the user would otherwise
+     * switch on in Settings, set from shell.
+     */
+    override fun allowOverlay(): Boolean {
+        exec("appops set $PKG SYSTEM_ALERT_WINDOW allow")
+        val now = exec("appops get $PKG SYSTEM_ALERT_WINDOW")
+        Log.i(TAG, "overlay permission: $now")
+        return now.contains("allow")
     }
 
     /**
@@ -145,6 +306,36 @@ class RearUserService : IRearService.Stub {
      * Wake the rear, unless the other build's window is on top of [displayId]: then nothing,
      * and false. What the app lights on its own goes through this.
      */
+    /**
+     * Brings the window's task to the front of [displayId], over the camera's rear splash. Only
+     * an existing task is raised (no payload is sent, so none is started from here), and the
+     * other build's window is left where it is.
+     *
+     * A dark rear is lit FIRST, and the raise waits: the camera answers the rear lighting up
+     * with a fresh splash on top (its SubScreenStateBroadcastReceiver, "start selfie display";
+     * measured 2026-12-14: rear on 11:41:38.84, splash started 38.87), which buried a window
+     * raised before it. Looked at once more afterwards, and raised again if it was buried anyway.
+     */
+    override fun raise(displayId: Int): Boolean {
+        if (taskId() <= 0 || otherBuildOnTop(displayId)) return false
+        if (rearLit(displayId) != true) {
+            wake(displayId)
+            Thread.sleep(RAISE_AFTER_WAKE_MS)
+        }
+        var ok = false
+        for (attempt in 1..2) {
+            val out = exec("am start --display $displayId -n $PKG/$ACTIVITY")
+            ok = !out.contains("Error", ignoreCase = true) && !out.contains("Exception", ignoreCase = true)
+            if (!ok) { Log.w(TAG, "raise refused: ${out.take(200)}"); return false }
+            Thread.sleep(RAISE_SETTLE_MS)
+            val top = FocusDump.focusedComponent(exec(FOCUS_CMD), displayId)
+            if (top == null || top.startsWith("$PKG/")) break
+            Log.i(TAG, "raise: $top came up over the window — raising again")
+        }
+        Log.i(TAG, "raised the window on display $displayId")
+        return ok
+    }
+
     override fun wakeOwn(displayId: Int): Boolean {
         if (otherBuildOnTop(displayId)) return false
         // Already lit: nothing to do, and the injected WAKEUP key would count as user activity,
@@ -395,7 +586,15 @@ class RearUserService : IRearService.Stub {
      * (the Settings menu's sleep), so the display it dimmed goes off by itself soon after.
      */
     private fun syncRearTimeout() {
-        if (!hiddenOnPurpose) setRearTimeout(if (dozing) SLEEP_REAR_TIMEOUT_MS else PET_REAR_TIMEOUT_MS)
+        if (hiddenOnPurpose) return
+        setRearTimeout(
+            when {
+                // The window holds keep-screen-on while it mirrors; this is for a HyperOS that does not honour it on the rear.
+                mirroring -> MIRROR_REAR_TIMEOUT_MS
+                dozing -> SLEEP_REAR_TIMEOUT_MS
+                else -> PET_REAR_TIMEOUT_MS
+            },
+        )
     }
 
     private fun setRearTimeout(ms: Int) {
@@ -563,11 +762,20 @@ class RearUserService : IRearService.Stub {
          * number is a trade against how long a failure is visible, not against battery.
          */
         const val KEEPALIVE_MS = 6_000L
+
+        /** A rear lit for a raise, to the camera's splash being up on it: 0.4 s measured, with room. */
+        const val RAISE_AFTER_WAKE_MS = 1_200L
+
+        /** A raise, to the focus on the rear saying what is on top. */
+        const val RAISE_SETTLE_MS = 600L
         const val REAR_TIMEOUT_KEY = "subscreen_display_time"
         /** The pet's rear timeout: five minutes, the last 18 s of it dim. */
         const val PET_REAR_TIMEOUT_MS = 5 * 60_000
         /** While the window is asleep on purpose: off 18 s after the last touch. */
         const val SLEEP_REAR_TIMEOUT_MS = 18_000
+        /** While a mirror shows: a day, which is to say awake until the mirror ends. */
+        const val MIRROR_REAR_TIMEOUT_MS = 24 * 60 * 60_000
+        const val MIRROR_DISPLAY_NAME = "reartama-mirror"
         /** HyperOS's own default (PowerManagerServiceImpl.DEFAULT_SCREEN_OFF_TIMEOUT_REAR_DISPLAY). */
         const val STOCK_REAR_TIMEOUT_MS = 10_000
 
