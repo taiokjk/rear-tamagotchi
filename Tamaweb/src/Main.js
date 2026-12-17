@@ -54,6 +54,7 @@ class AudioChannel {
     audioBufferCache = new Map();
     currentSource = null;
     isBusy = false;
+    suspendTimer = null;
     constructor(props = {}){
         const { preloadList } = props;
 
@@ -61,6 +62,16 @@ class AudioChannel {
             preloadList.forEach(path => this.load(path));
         }
 
+        this.suspendWhenQuiet();
+    }
+    // Rear Tamagotchi: a running AudioContext renders silence forever, about 10% of a core even
+    // with sound switched off (measured 2026-12-16). Suspend it whenever nothing is playing.
+    suspendWhenQuiet(){
+        clearTimeout(this.suspendTimer);
+        this.suspendTimer = setTimeout(() => {
+            if (this.currentSource) return;
+            this.audioContext.suspend().catch(() => {});
+        }, 2000);
     }
     async load(path){
         try {
@@ -89,15 +100,23 @@ class AudioChannel {
         const source = this.audioContext.createBufferSource();
         source.buffer = buffer;
         source.connect(this.audioContext.destination);
-        source.start(0);
 
         this.currentSource = source;
         this.isBusy = true;
+        clearTimeout(this.suspendTimer);
 
         source.onended = () => {
+            // a sound cut short by a forced one ends after its replacement has started
+            if (this.currentSource !== source) return;
             this.isBusy = false;
             this.currentSource = null;
+            this.suspendWhenQuiet();
         };
+
+        if (this.audioContext.state === 'suspended') {
+            try { await this.audioContext.resume(); } catch (e) {}
+        }
+        source.start(0);
     }
 }
 

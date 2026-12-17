@@ -1,5 +1,6 @@
 package lamginx.reartama.service
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -31,7 +32,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import lamginx.reartama.ICameraListener
 import lamginx.reartama.Panel
 import lamginx.reartama.R
 import lamginx.reartama.data.ConfigStore
@@ -39,16 +39,18 @@ import lamginx.reartama.data.WeatherApi
 import lamginx.reartama.data.WeatherReading
 import lamginx.reartama.rear.MirrorMode
 import lamginx.reartama.rear.RearActivity
-import lamginx.reartama.rear.ShizukuBridge
+import lamginx.reartama.rear.RearHost
+import lamginx.reartama.ui.CastConsentActivity
 import lamginx.reartama.ui.MainActivity
 import lamginx.reartama.ui.TextEntryActivity
 import okhttp3.OkHttpClient
 
 /**
  * Keeps the pet on the rear display. A foreground service whose whole job is supervision: it
- * binds the shell service through Shizuku, places the window, and puts it back when it dies, is
- * pushed onto the front display, or the phone locks. It owns the weather clock and relays
- * readings to the window (a separate process) by package-scoped broadcast.
+ * places the window ([RearHost], as an ordinary app) and puts it back when it dies or something
+ * else takes the rear. HyperOS refuses a placement while the phone is locked, so a window lost
+ * then comes back at the unlock. It owns the weather clock and relays readings to the window
+ * (a separate process) by package-scoped broadcast.
  *
  * Everything that places goes through [supervise]/[place], so there is one path, not several
  * that could disagree.
@@ -56,7 +58,7 @@ import okhttp3.OkHttpClient
 class PetService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var bridge: ShizukuBridge
+    private lateinit var host: RearHost
     private lateinit var displays: DisplayManager
     private var weather: WeatherPoll? = null
 
@@ -78,22 +80,31 @@ class PetService : Service() {
         // Fires on every property change (brightness ramps, 120 to 60 Hz), so only a real
         // power transition is acted on (PanelPower).
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId != Panel.DISPLAY_ID) return
-            when (panelPower.see(panelOn())) {
-                PanelPower.Change.WENT_DARK -> {
-                    rearWentOffAt = SystemClock.elapsedRealtime()
-                    PanelAwake.setDozing(true)
-                }
-                PanelPower.Change.WOKE -> {
-                    // A lit display is proof any sleep is over, whoever ended it; cleared here
-                    // because a window that died while dozing can no longer say so itself.
-                    dozing = false
-                    bridge.setDozing(false)
-                    PanelAwake.setDozing(false)
-                    scope.launch { safely("wake supervise") { supervise() } }
-                }
-                PanelPower.Change.NONE -> Unit
+            if (displayId == Panel.DISPLAY_ID) seeRear()
+        }
+    }
+
+    /**
+     * Reads whether the rear is awake and acts on a change. Called on its display's changes and,
+     * because a rear that naps or wakes with HyperOS's always-on face up may change nothing
+     * about its display, on a timer as well ([REAR_POLL_MS]).
+     */
+    private fun seeRear() {
+        when (synchronized(panelPower) { panelPower.see(panelOn()) }) {
+            PanelPower.Change.WENT_DARK -> {
+                rearWentOffAt = SystemClock.elapsedRealtime()
+                PanelAwake.setDozing(true)
             }
+            PanelPower.Change.WOKE -> {
+                // An awake rear is proof any sleep is over, whoever ended it; cleared here
+                // because a window that died while dozing can no longer say so itself.
+                dozing = false
+                PanelAwake.setDozing(false)
+                // HyperOS put its own rear screen over the window as the rear went to sleep
+                // (its always-on face): the window goes back on top now that it is awake.
+                scope.launch { safely("wake supervise") { supervise() } }
+            }
+            PanelPower.Change.NONE -> Unit
         }
     }
 
@@ -117,18 +128,18 @@ class PetService : Service() {
                     if (pendingText?.id == intent.getStringExtra(RearActivity.EXTRA_TEXT_ID)) pendingText = null
                 }
                 RearActivity.ACTION_STRANDED -> {
-                    scope.launch { safely("stranded") { if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back") } }
+                    // Started again with the rear as its display, which is where the system then puts it.
+                    scope.launch { safely("stranded") { if (host.place(light = false)) Log.w(TAG, "window was on the front display, asked back onto the rear") } }
                 }
                 RearActivity.ACTION_WEATHER_REQUEST, ACTION_UNIT_CHANGED -> sendLatestWeather()
                 NotificationRelay.ACTION_WAKE_REAR -> {
-                    scope.launch { safely("notification wake") { bridge.wakeOwn() } }
+                    scope.launch { safely("notification wake") { host.wake() } }
                 }
                 RearActivity.ACTION_DOZING -> {
                     dozing = intent.getBooleanExtra(RearActivity.EXTRA_DOZING, false)
-                    bridge.setDozing(dozing)
                     PanelAwake.setDozing(dozing)
                 }
-                RearActivity.ACTION_MIRROR_BINDER_ASK -> scope.launch { safely("mirror binder") { sendMirrorBinder() } }
+                RearActivity.ACTION_MIRROR_BINDER_ASK -> withCast { allowed -> sendMirrorBinder(if (allowed) cast.binder else null) }
                 RearActivity.ACTION_MIRROR_STATE -> {
                     viewfinderOn = MirrorMode.parse(intent.getStringExtra(RearActivity.EXTRA_MIRROR_MODE)) == MirrorMode.VIEWFINDER
                     viewfinderButton.setActive(viewfinderOn)
@@ -138,13 +149,15 @@ class PetService : Service() {
                     if (viewfinderOn) sendViewfinder(on = true)
                 }
                 Intent.ACTION_SCREEN_OFF -> {
+                    // Nobody is looking at a front screen that is off: its capture ends with it.
+                    cast.release()
                     cameraKicks.trySend(Unit)
                     relightAfterLock()
                     scope.launch { safely("lock supervise") { supervise() } }
                 }
                 else -> {
                     cameraKicks.trySend(Unit)
-                    scope.launch { safely("screen supervise") { supervise(afterUnlock = intent?.action == Intent.ACTION_USER_PRESENT) } }
+                    scope.launch { safely("screen supervise") { supervise() } }
                 }
             }
         }
@@ -153,6 +166,7 @@ class PetService : Service() {
     // -- the camera's viewfinder button --------------------------------------------------------
 
     private lateinit var viewfinderButton: ViewfinderButton
+    private lateinit var frontWatch: FrontWatch
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** The rear window said it is showing the viewfinder. */
@@ -169,23 +183,22 @@ class PetService : Service() {
     /** Wakes [watchCamera]; one kept while it is busy, so none is lost to its stopping. */
     private val cameraKicks = Channel<Unit>(Channel.CONFLATED)
 
+    /** A camera opening or closing is the sign that somebody is framing a picture ([CameraWatch.inUse]). */
     /**
-     * A camera opening or closing is the only cheap sign that the camera app may have come or
-     * gone; which app has the screen is the shell's to say, and it is asked only around these.
+     * HyperOS's camera app opens a camera other apps are not told about (id 5 on a Xiaomi 18 Pro;
+     * "ignore the status update of camera: 5"), so [cameraAvailability] never hears of it. What
+     * is told is that the flash of a camera they do know went out of reach while it is open,
+     * and came back when it closed (measured 2026-12-16). The flashlight itself is not this:
+     * a torch switched on is still an available one.
      */
+    private val torchAvailability = object : CameraManager.TorchCallback() {
+        override fun onTorchModeUnavailable(cameraId: String) = cameraUse("flash of $cameraId", open = true)
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) = cameraUse("flash of $cameraId", open = false)
+    }
+
     private val cameraAvailability = object : CameraManager.AvailabilityCallback() {
         override fun onCameraUnavailable(cameraId: String) = cameraUse(cameraId, open = true)
         override fun onCameraAvailable(cameraId: String) = cameraUse(cameraId, open = false)
-    }
-
-    /**
-     * The shell's word on the camera app's use of a camera. The callback above misses the camera
-     * app on HyperOS: it opens vendor camera ids that this app's CameraManager does not list.
-     */
-    private val shellCameraListener = object : ICameraListener.Stub() {
-        override fun cameraInUse(inUse: Boolean) {
-            mainHandler.post { cameraUse(SHELL_CAMERA_ID, inUse) }
-        }
     }
 
     /** Main thread. A camera [cameraId] opened or closed: the watcher looks at what is in front. */
@@ -195,23 +208,29 @@ class PetService : Service() {
         camerasOpen = openCameras.size
         lastCameraEventAt = SystemClock.elapsedRealtime()
         if (!open) lastCameraCloseAt = lastCameraEventAt
+        // The watcher waits out a lens switch before it calls the camera gone, which keeps a
+        // viewfinder up through one. A button with no viewfinder to turn off has nothing to
+        // wait for: it goes with the camera, and comes back with it.
+        if (camerasOpen == 0 && !viewfinderOn) viewfinderButton.hide()
+        else if (open && cameraInFront && !viewfinderButton.showing) viewfinderButton.show(ConfigStore.load(this).viewfinderBand())
         cameraKicks.trySend(Unit)
     }
 
-    /** Follows the camera app on and off the main display for as long as [CameraWatch] says to. */
+    /** Follows a camera on and off the main display for as long as [CameraWatch] says to. */
     private suspend fun watchCamera() {
         for (kick in cameraKicks) {
             while (true) {
-                // Under a dark screen the camera may still hold the focus; nobody is framing anything.
+                // Under a dark screen nobody is framing anything.
                 val screenOn = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON
-                val front = if (screenOn) bridge.cameraOnFront() else false
-                // No answer (the shell is not bound yet) changes nothing; it is asked again.
-                if (front != null && front != cameraInFront) {
-                    Log.i(TAG, "camera app ${if (front) "came to" else "left"} the front ($camerasOpen camera(s) open)")
+                val now = SystemClock.elapsedRealtime()
+                // With usage access, only the camera app's own camera counts; without, anybody's.
+                val front = screenOn && CameraWatch.inUse(camerasOpen, now - lastCameraCloseAt, host.locked) &&
+                    frontWatch.read()?.cameraInFront(openedOnRear = { host.ask()?.cameraOut == true }) != false
+                if (front != cameraInFront) {
+                    Log.i(TAG, "a camera ${if (front) "came to" else "left"} the front ($camerasOpen open)")
                     cameraInFront = front
                     mainHandler.post { onCameraFront(front) }
                 }
-                val now = SystemClock.elapsedRealtime()
                 if (!screenOn || !CameraWatch.keepPolling(camerasOpen, now - lastCameraCloseAt, cameraInFront)) break
                 delay(CameraWatch.pollDelay(now - lastCameraEventAt))
             }
@@ -225,6 +244,8 @@ class PetService : Service() {
             viewfinderButton.hide()
             // The camera closed: its viewfinder leaves the rear with it.
             if (viewfinderOn) sendViewfinder(on = false)
+            // A window lost under the camera was left alone until now.
+            scope.launch { safely("camera left supervise") { supervise() } }
         }
     }
 
@@ -236,16 +257,79 @@ class PetService : Service() {
             sendViewfinder(on = false)
             return
         }
-        sendViewfinder(on = true)
-        scope.launch {
-            // The camera's rear splash is in front of the window: the window comes up over it.
-            // It is translucent, so the splash is only paused under it, and the camera lives
-            // (a stopped splash finishes the camera).
-            safely("viewfinder raise") { bridge.raise() }
-            // A rear that is dark, or asleep on purpose, is lit for it.
-            safely("viewfinder wake") { bridge.wakeOwn() }
+        // Allowed first, so the rear does not sit black behind a prompt on the front.
+        withCast { allowed ->
+            if (!allowed) return@withCast
+            sendViewfinder(on = true)
+            scope.launch {
+                // The camera's rear splash is in front of the window: the window comes up over it.
+                // It is translucent, so the splash is only paused under it, and the camera lives
+                // (a stopped splash finishes the camera).
+                // Lit with it: a rear that is dark, or asleep on purpose, is lit for the viewfinder.
+                safely("viewfinder raise") { host.place(light = true) }
+            }
         }
     }
+
+    // -- the screen capture the mirror draws -----------------------------------------------------
+
+    private lateinit var cast: ScreenCast
+
+    /** What waits on the capture prompt's answer. Main thread. */
+    private var afterConsent: ((Boolean) -> Unit)? = null
+
+    /**
+     * Runs [then] with whether there is a capture to mirror with, asking the user for one when
+     * there is none: Android's prompt, on the front screen ([CastConsentActivity]), whose answer
+     * comes back as [ACTION_CAST_RESULT]. A locked phone shows no prompt, so the answer is no.
+     * Main thread.
+     */
+    private fun withCast(then: (Boolean) -> Unit) {
+        if (cast.active) { then(true); return }
+        if (host.locked) { Log.i(TAG, "the phone is locked: no capture prompt, no mirror"); then(false); return }
+        // One prompt, one waiter: an older ask is told no.
+        afterConsent?.invoke(false)
+        afterConsent = then
+        try {
+            startActivity(Intent(this, CastConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Log.w(TAG, "the capture prompt could not be opened: ${e.message}")
+            afterConsent = null
+            then(false)
+        }
+    }
+
+    /** The prompt's answer. The capture may only be taken up by a media projection foreground service, so it becomes one first. */
+    private fun onCastResult(intent: Intent) {
+        val code = intent.getIntExtra(EXTRA_CAST_CODE, Activity.RESULT_CANCELED)
+        val data = intent.getParcelableExtra(EXTRA_CAST_DATA, Intent::class.java)
+        val then = afterConsent
+        afterConsent = null
+        var allowed = false
+        if (code == Activity.RESULT_OK && data != null) {
+            try {
+                foreground(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                allowed = cast.begin(code, data)
+            } catch (e: Exception) {
+                Log.w(TAG, "could not take up the screen capture: $e")
+            }
+            if (!allowed) runCatching { foreground(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) }
+        } else {
+            Log.i(TAG, "screen capture not allowed")
+        }
+        then?.invoke(allowed)
+    }
+
+    /** The capture is over, whoever ended it: a mirror still showing has nothing to show. Main thread. */
+    private fun onCastEnded() {
+        if (cast.active) return
+        runCatching { foreground(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) }
+        sendBroadcast(Intent(RearActivity.ACTION_MIRROR_STOPPED).setPackage(packageName))
+        viewfinderOn = false
+        viewfinderButton.setActive(false)
+    }
+
+    private fun foreground(type: Int) = ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
 
     private fun sendViewfinder(on: Boolean) {
         val config = ConfigStore.load(this)
@@ -260,14 +344,13 @@ class PetService : Service() {
     }
 
     /**
-     * The window asked for the shell's mirror: only that binder is handed over, in a Bundle (an
-     * Intent carries a binder no other way). The window's process runs the game's web page, so
-     * it gets the two calls it needs and none of the rest of the shell service.
+     * The window asked for the mirror: only that binder is handed over, in a Bundle (an Intent
+     * carries a binder no other way). The window's process runs the game's web page, so it gets
+     * the two calls it needs and nothing else of the app.
      */
-    private fun sendMirrorBinder() {
-        val binder = bridge.mirrorBinder()
+    private fun sendMirrorBinder(binder: IBinder?) {
         // Answered even without one, so the window goes back to the pet now rather than sitting black until it gives up.
-        if (binder == null) Log.w(TAG, "no shell service to mirror with (is Shizuku running?)")
+        if (binder == null) Log.w(TAG, "nothing to mirror the front screen with")
         sendBroadcast(
             Intent(RearActivity.ACTION_MIRROR_BINDER).setPackage(packageName)
                 .putExtra(RearActivity.EXTRA_BINDER, Bundle().apply { putBinder(RearActivity.EXTRA_BINDER, binder) }),
@@ -276,8 +359,10 @@ class PetService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        bridge = ShizukuBridge(applicationContext)
+        foreground(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        host = RearHost(applicationContext)
+        cast = ScreenCast(this, ::onCastEnded)
+        frontWatch = FrontWatch(applicationContext)
         displays = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         panelPower = PanelPower(on = panelOn())
         displays.registerDisplayListener(displayListener, null)
@@ -304,6 +389,8 @@ class PetService : Service() {
         scope.launch { watchCamera() }
         runCatching { getSystemService(CameraManager::class.java).registerAvailabilityCallback(cameraAvailability, mainHandler) }
             .onFailure { Log.w(TAG, "cannot watch for the camera: $it") }
+        runCatching { getSystemService(CameraManager::class.java).registerTorchCallback(torchAvailability, mainHandler) }
+            .onFailure { Log.w(TAG, "cannot watch the flash: $it") }
 
         val api = WeatherApi(OkHttpClient())
         val poll = WeatherPoll(
@@ -314,17 +401,11 @@ class PetService : Service() {
         ).also { weather = it }
         scope.launch { poll.run() }
 
-        // Supervision runs the moment the shell service connects: a null isAlive() is not an answer.
-        bridge.onConnected = {
-            // A shell that died with the camera in use never said it closed; the new one says again if it is.
-            mainHandler.post { cameraUse(SHELL_CAMERA_ID, open = false) }
-            scope.launch {
-                safely("camera watch") { if (!bridge.watchCamera(shellCameraListener)) Log.w(TAG, "the shell cannot watch the camera app") }
-                // One look at what is in front: a camera opened before this shell existed raises no event of its own.
-                lastCameraEventAt = SystemClock.elapsedRealtime()
-                cameraKicks.trySend(Unit)
+        scope.launch {
+            while (isActive) {
+                delay(REAR_POLL_MS)
+                safely("rear poll") { seeRear() }
             }
-            scope.launch { safely("connected supervise") { supervise() } }
         }
 
         scope.launch {
@@ -337,42 +418,28 @@ class PetService : Service() {
 
     /** Places the window. [light]: somebody asked (the rear is lit); false is a recovery. */
     private fun place(light: Boolean) {
-        val id = bridge.rearDisplayId()
-        if (id < 0) { Log.w(TAG, "no rear display on this phone"); return }
-        bridge.place(PAYLOAD, id, light)
-        applyRearBrightness()
+        if (!host.place(light)) return
         scope.launch { delay(PLACED_SETTLE_MS); sendLatestWeather() }
     }
 
-    /** The user's rear brightness choice, made HyperOS's: automatic, or their manual level. */
-    private fun applyRearBrightness() {
-        val config = ConfigStore.load(this)
-        val level = config.rearBrightness
-        when {
-            config.rearBrightnessAuto -> bridge.setRearBrightnessAuto(true)
-            level != null -> bridge.setRearBrightness(level)
-        }
-    }
-
-    /** The one supervision pass: is the window up, and on the rear? */
-    private fun supervise(afterUnlock: Boolean = false) {
-        val decision = Watchdog.decide(watchdogState, bridge.isAlive(), dozing)
+    /** The one supervision pass: is the window up, and showing on the rear? */
+    private fun supervise() {
+        val decision = Watchdog.decide(watchdogState, host.isAlive(), dozing)
         watchdogState = decision.state
         if (decision.isNewState) {
             Log.i(TAG, when (decision.state) {
                 Watchdog.State.DEAD -> "pet window not present, re-placing"
                 Watchdog.State.DOZING -> "window asleep on purpose, watchdog standing down"
                 Watchdog.State.ALIVE -> "pet window confirmed alive"
-                Watchdog.State.UNKNOWN -> "not bound to the shell yet, asking again once it connects"
+                Watchdog.State.UNKNOWN -> "the window could not be asked"
             })
         }
-        if (decision.shouldRespawn) {
-            // light = false: a recovery. The rear is lit afterwards only if it was lit before.
-            place(light = false)
-        }
-        if (decision.state == Watchdog.State.ALIVE || afterUnlock) {
-            if (bridge.ensureOnRear()) Log.w(TAG, "window was on the front display, moved back")
-        }
+        // light = false: a recovery. Under the lock it can only raise a window that is still
+        // there (RearHost.place); one that is gone is placed when the unlock comes here again.
+        // Not under the camera: opened on the front, it puts a page of its own on the
+        // rear, and the pet popping up over that some seconds later is nobody's wish. The
+        // viewfinder button raises the window when it is wanted, and the camera closing comes here again.
+        if (decision.shouldRespawn && !(cameraInFront && !viewfinderOn)) place(light = false)
     }
 
     /**
@@ -388,7 +455,7 @@ class PetService : Service() {
             val together = kotlin.math.abs(rearWentOffAt - lockedAt) <= WENT_DARK_TOGETHER_MS
             if (LockRelight.relight(together, dozingAtLock)) {
                 Log.i(TAG, "front locked and took the rear with it, lighting it again")
-                safely("relight") { bridge.wakeOwn() }
+                safely("relight") { host.wake() }
             }
         }
     }
@@ -403,13 +470,10 @@ class PetService : Service() {
     }
 
     /**
-     * Opens the front-screen box. Through Shizuku when bound (shell uid may start it from the
-     * background); otherwise a plain start from this foreground service, which Android may block
-     * as a background activity launch, so a refusal is logged.
+     * Opens the front-screen box: a start from the background, which Android allows this app
+     * while it may draw over other apps (Setup's checklist). A refusal is logged.
      */
     private fun openTextEntry(request: TextEntry.Request) {
-        if (bridge.openTextEntry()) return
-        Log.w(TAG, "shell service could not open the text box, trying a plain start")
         try {
             startActivity(
                 Intent(this, TextEntryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -458,7 +522,8 @@ class PetService : Service() {
         try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.e(TAG, "$what failed", e) }
     }
 
-    private fun panelOn(): Boolean = displays.getDisplay(Panel.DISPLAY_ID)?.state == Display.STATE_ON
+    /** The rear is awake ([RearHost.rearAwake]): its display state does not say so. */
+    private fun panelOn(): Boolean = host.rearAwake()
 
     /**
      * A foreground service must be handed a notification, but nobody should see it: the app does
@@ -495,6 +560,7 @@ class PetService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CAST_RESULT) { onCastResult(intent); return START_STICKY }
         // The one first placement: lit when asked for ("Show on back"), a quiet recovery when
         // the system or the boot receiver brought the service back.
         val asked = intent?.action == ACTION_SHOW
@@ -505,14 +571,15 @@ class PetService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        bridge.onConnected = {}
         displays.unregisterDisplayListener(displayListener)
         runCatching { unregisterReceiver(receiver) }
         runCatching { getSystemService(CameraManager::class.java).unregisterAvailabilityCallback(cameraAvailability) }
+        runCatching { getSystemService(CameraManager::class.java).unregisterTorchCallback(torchAvailability) }
         mainHandler.removeCallbacksAndMessages(null)
         viewfinderButton.hide()
         // With the service goes the button that would turn it off.
         if (viewfinderOn) sendViewfinder(on = false)
+        cast.release()
         scope.cancel()
         super.onDestroy()
     }
@@ -521,10 +588,10 @@ class PetService : Service() {
         private const val TAG = "ReartamaPet"
         private const val CHANNEL = "pet_hidden"
         private const val OLD_CHANNEL = "pet"
-        /** Opaque to the shell; the window gets its config from ConfigStore and weather by broadcast. */
-        private const val PAYLOAD = "{}"
         private const val NOTIFICATION_ID = 1
         private const val WATCHDOG_INTERVAL_MS = 10_000L
+        /** How soon a wake of the rear is noticed; the reading is a cached one and costs next to nothing. */
+        private const val REAR_POLL_MS = 500L
         /** Past HyperOS's own sleep of the rear after the power button. */
         private const val RELIGHT_AFTER_LOCK_MS = 700L
         private const val WENT_DARK_TOGETHER_MS = 1_500L
@@ -537,9 +604,10 @@ class PetService : Service() {
         const val ACTION_UNIT_CHANGED = "lamginx.reartama.UNIT_CHANGED"
         /** Settings to service: the viewfinder's band or its fill changed. Package-scoped. */
         const val ACTION_VIEWFINDER_CHANGED = "lamginx.reartama.VIEWFINDER_CHANGED"
-
-        /** The shell's report of the camera app, kept beside the camera ids CameraManager lists. */
-        private const val SHELL_CAMERA_ID = "shell:camera-app"
+        /** The capture prompt's answer ([CastConsentActivity]): [EXTRA_CAST_CODE] and [EXTRA_CAST_DATA], its result. */
+        const val ACTION_CAST_RESULT = "lamginx.reartama.CAST_RESULT"
+        const val EXTRA_CAST_CODE = "code"
+        const val EXTRA_CAST_DATA = "data"
 
         /** Starts (or re-places) the pet, lit: somebody asked. */
         fun start(c: Context) {

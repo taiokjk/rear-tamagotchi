@@ -63,6 +63,13 @@ class ButtonPlacementTest {
         assertFalse(CameraWatch.keepPolling(camerasOpen = 0, sinceLastCloseMs = 3_000, cameraInFront = false))
     }
 
+    @Test fun `a camera open on an unlocked phone is somebody framing a picture`() {
+        assertTrue(CameraWatch.inUse(camerasOpen = 1, sinceLastCloseMs = 60_000, locked = false))
+        assertTrue(CameraWatch.inUse(camerasOpen = 0, sinceLastCloseMs = 1_000, locked = false))
+        assertFalse(CameraWatch.inUse(camerasOpen = 0, sinceLastCloseMs = 3_000, locked = false))
+        assertFalse(CameraWatch.inUse(camerasOpen = 1, sinceLastCloseMs = 60_000, locked = true))
+    }
+
     @Test fun `asked often just after a camera opened or closed, then seldom`() {
         assertEquals(CameraWatch.SETTLING_POLL_MS, CameraWatch.pollDelay(500))
         assertEquals(CameraWatch.STEADY_POLL_MS, CameraWatch.pollDelay(3_000))

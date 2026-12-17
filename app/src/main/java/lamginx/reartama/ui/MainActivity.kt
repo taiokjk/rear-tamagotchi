@@ -25,15 +25,13 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import lamginx.reartama.BuildConfig
 import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.PetConfig
 import lamginx.reartama.data.TemperatureUnit
 import lamginx.reartama.rear.RearActivity
-import lamginx.reartama.rear.ShizukuBridge
+import lamginx.reartama.rear.RearHost
 import lamginx.reartama.service.PetService
 import lamginx.reartama.service.WeatherPoll
-import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** The front-screen setup app: permission rows, then the few choices the pet needs. */
@@ -41,14 +39,13 @@ class MainActivity : Activity() {
 
     private lateinit var content: LinearLayout
     private lateinit var config: PetConfig
-    private lateinit var bridge: ShizukuBridge
+    private lateinit var host: RearHost
     private var locationAsked = false
-    private var shizuku = ShizukuBridge.Status(running = false, granted = false, rearDisplayId = -1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         config = ConfigStore.load(this)
-        bridge = ShizukuBridge(applicationContext)
+        host = RearHost(applicationContext)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(32), dp(20), dp(32))
@@ -124,7 +121,6 @@ class MainActivity : Activity() {
             )
         }
 
-        shizuku = bridge.status()
         askForLocationIfNeeded()
         refreshFix()
         Setup.steps(this).forEach { content.addView(stepRow(it)) }
@@ -169,14 +165,14 @@ class MainActivity : Activity() {
         val brightness = SeekBar(this).apply {
             max = 254
             progress = (config.rearBrightness ?: 128).coerceIn(1, 255) - 1
-            isEnabled = shizuku.ready && !config.rearBrightnessAuto
+            isEnabled = !config.rearBrightnessAuto
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = Unit
                 override fun onStartTrackingTouch(bar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     val level = (bar?.progress ?: return) + 1
                     update { it.copy(rearBrightness = level) }
-                    thread { bridge.setRearBrightness(level) }
+                    brightnessChanged()
                 }
             })
         }
@@ -184,14 +180,12 @@ class MainActivity : Activity() {
             CheckBox(this).apply {
                 this.text = "Auto"
                 isChecked = config.rearBrightnessAuto
-                isEnabled = shizuku.ready
                 setOnCheckedChangeListener { _, auto ->
-                    update { it.copy(rearBrightnessAuto = auto) }
-                    brightness.isEnabled = !auto
-                    val level = brightness.progress + 1
                     // Manual takes the slider's level at once, so unticking never leaves the
                     // rear at whatever auto had it on.
-                    thread { if (auto) bridge.setRearBrightnessAuto(true) else bridge.setRearBrightness(level) }
+                    update { it.copy(rearBrightnessAuto = auto, rearBrightness = brightness.progress + 1) }
+                    brightness.isEnabled = !auto
+                    brightnessChanged()
                 }
             },
         )
@@ -227,98 +221,49 @@ class MainActivity : Activity() {
         content.addView(
             Button(this).apply {
                 this.text = "Show on back"
-                isEnabled = shizuku.ready
+                isEnabled = host.ready
                 setOnClickListener { showOnBack() }
             },
         )
 
         content.addView(
             Button(this).apply {
-                this.text = "Restore original rear display"
-                setOnClickListener { restoreOriginal() }
+                this.text = "Remove from back"
+                setOnClickListener { removeFromBack() }
             },
         )
         content.addView(
             text(
-                "Takes the pet off the back and keeps it off, and brings back Xiaomi's own " +
-                    "rear-screen app. \"Show on back\" puts the pet back.",
+                "Takes the pet off the back and keeps it off. \"Show on back\" puts it back.",
                 13f, colour = Color.GRAY,
             ),
         )
-
-        if (BuildConfig.DEBUG) {
-            content.addView(
-                Button(this).apply {
-                    this.text = "Place now"
-                    isEnabled = shizuku.ready
-                    setOnClickListener { thread { bridge.place("{}", bridge.rearDisplayId(), true) } }
-                },
-            )
-        }
     }
 
-    /**
-     * Puts the pet on the rear. Xiaomi's rear-screen app takes the display back while it runs, so
-     * if "Restore original rear display" brought it back, it is moved out of the way again first.
-     */
+    /** Puts the pet on the rear. This activity is in front, so the start is an ordinary foreground one. */
     private fun showOnBack() {
         update { it.copy(showOnBack = true) }
-        thread {
-            if (Setup.xiaomiRearAppInstalled(packageManager) == true && bridge.setXiaomiRearApp(installed = false) != true) {
-                runOnUiThread { Toast.makeText(this, "Could not move Xiaomi's rear-screen app out of the way.", Toast.LENGTH_SHORT).show() }
-            }
-            PetService.start(applicationContext)
-            WeatherPoll.nudge()
-            runOnUiThread { render() }
-        }
+        PetService.start(applicationContext)
+        WeatherPoll.nudge()
+        render()
     }
 
     /**
-     * Takes the pet off the rear and keeps it off (the service and its watchdog stopped, the
-     * shell's keep-alive stood down, boot no longer bringing it back), then brings HyperOS's own
-     * rear-screen app back. Without Shizuku only the first part can happen; the toast says so.
+     * Takes the pet off the rear and keeps it off: the service and its watchdog stopped, boot no
+     * longer bringing it back. HyperOS shows its own rear screen again by itself.
      */
-    private fun restoreOriginal() {
+    private fun removeFromBack() {
         update { it.copy(showOnBack = false) }
         PetService.stop(applicationContext)
-        val reachable = shizuku.ready
-        thread {
-            var hidden = bridge.hideAndWait()
-            // A watchdog placement already in flight when the service stopped can land after the
-            // first hide (place() clears the shell's hidden flag); a second one settles it.
-            Thread.sleep(HIDE_SETTLE_MS)
-            hidden = bridge.hideAndWait() || hidden
-            val restored = reachable && bridge.restoreXiaomiRearApp()
-            runOnUiThread {
-                val msg = when {
-                    restored -> "Original rear display restored."
-                    hidden -> "The pet is off the back, but Xiaomi's rear-screen app could not be restored."
-                    else -> "The pet window was closed, but Shizuku was not reachable: start Shizuku and tap this again."
-                }
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                render()
-            }
-        }
+        host.hide()
+        // A watchdog placement already in flight when the service stopped can land after the first hide.
+        window.decorView.postDelayed({ host.hide() }, HIDE_SETTLE_MS)
+        Toast.makeText(this, "The pet is off the back.", Toast.LENGTH_SHORT).show()
+        render()
     }
 
-    private fun onXiaomiRearTapped() {
-        val hidden = Setup.xiaomiRearAppInstalled(packageManager) == false
-        thread {
-            val done = bridge.setXiaomiRearApp(installed = hidden)
-            runOnUiThread {
-                if (done != true) Toast.makeText(this, "Could not change Xiaomi's rear-screen app.", Toast.LENGTH_SHORT).show()
-                render()
-            }
-        }
-    }
-
-    /** Allowed from shell when Shizuku is there, which spares the trip to Settings; otherwise Settings. */
-    private fun onOverlayTapped(step: Setup.Step) {
-        if (step.satisfied == true || !shizuku.ready) { open(step); return }
-        thread {
-            val allowed = bridge.allowOverlay()
-            runOnUiThread { if (allowed) render() else open(step) }
-        }
+    private fun brightnessChanged() {
+        sendBroadcast(Intent(RearActivity.ACTION_BRIGHTNESS).setPackage(packageName))
     }
 
     /**
@@ -417,29 +362,14 @@ class MainActivity : Activity() {
             false -> "\u25CB "
             null -> "\u2022 "
         }
-        // The Shizuku row is always the way in; the rows that run through it wait for it.
-        val enabled = step.row == Setup.Row.SHIZUKU || !step.needsShizuku || (shizuku.running && shizuku.granted)
-        val tappable = enabled && (step.open != null || step.row == Setup.Row.XIAOMI_REAR)
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, dp(4))
-            alpha = if (enabled) 1f else 0.5f
             addView(text(tick + step.title, 16f, bold = true))
             addView(text(step.why, 13f, colour = Color.GRAY))
-            if (tappable) {
+            if (step.open != null) {
                 isClickable = true
-                setOnClickListener {
-                    when (step.row) {
-                        Setup.Row.SHIZUKU ->
-                            if (shizuku.running && !shizuku.granted) {
-                                bridge.requestPermission(this@MainActivity)
-                                postDelayed({ render() }, 1_000)
-                            } else open(step)
-                        Setup.Row.XIAOMI_REAR -> onXiaomiRearTapped()
-                        Setup.Row.OVERLAY -> onOverlayTapped(step)
-                        else -> open(step)
-                    }
-                }
+                setOnClickListener { open(step) }
             }
         }
     }

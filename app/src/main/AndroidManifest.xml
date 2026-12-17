@@ -4,23 +4,38 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The screen mirror on the rear (ScreenCast): Android's screen capture, allowed by the user in its prompt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Coarse only: the weather is per city, and a finer fix would name nothing more. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- The viewfinder button over the camera app (ViewfinderButton); switched on from Setup's checklist. -->
+    <!--
+      What lets the service start the pet's window, and the typing box, from the background
+      (Android's background-activity-start rule); also the viewfinder button (ViewfinderButton).
+      Switched on from Setup's checklist.
+    -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!--
+      Optional, a switch in Settings (Setup's checklist): says when the camera app is in front,
+      so the viewfinder button shows only there (FrontWatch).
+    -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Sideloaded, not on Play: lets the relay read other apps' logos and names (package visibility). -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
-    <!-- so the app may ask whether Shizuku, HyperOS's rear-screen app and Magic Rear are installed (Setup.kt) -->
+    <!-- Lights the rear display alone (RearHost.wake) and holds off its timeout for the pet (RearAwake). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- so the app may ask whether Magic Rear is installed (Setup.kt) -->
     <queries>
-        <package android:name="moe.shizuku.privileged.api" />
-        <package android:name="com.xiaomi.subscreencenter" />
         <package android:name="dev.kb896.aiusage" />
         <package android:name="dev.kb896.aiusage.dev" />
     </queries>
@@ -41,13 +56,13 @@
         </activity>
 
         <!--
-          The pet's window. Exported: HyperOS denies the shell's START_ANY_ACTIVITY on a
-          non-exported target. Its own process keeps its lifecycle when the app is backgrounded.
-          miui.rear.policy lets HyperOS allow a start straight onto the rear display.
+          The pet's window. Only the app starts it (RearHost). Its own process keeps its
+          lifecycle when the app is backgrounded. miui.rear.policy lets HyperOS allow a start
+          straight onto the rear display.
         -->
         <activity
             android:name=".rear.RearActivity"
-            android:exported="true"
+            android:exported="false"
             android:process=":rear"
             android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.rear"
@@ -59,12 +74,12 @@
         </activity>
 
         <!--
-          The front-screen box for text the game asks for (the rear has no keyboard). Exported for
-          the same reason as RearActivity; it shows only what the app's own service sends it.
+          The front-screen box for text the game asks for (the rear has no keyboard). It shows
+          only what the app's own service sends it.
         -->
         <activity
             android:name=".ui.TextEntryActivity"
-            android:exported="true"
+            android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.textentry"
@@ -74,10 +89,21 @@
             android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
             android:theme="@style/TextEntryTheme" />
 
+        <!-- Asks for the screen capture the rear's mirror draws; shows only Android's own prompt. -->
+        <activity
+            android:name=".ui.CastConsentActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode"
+            android:launchMode="singleTop"
+            android:taskAffinity="${applicationId}.cast"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- mediaProjection only while a capture the user allowed is held (ScreenCast). -->
         <service
             android:name=".service.PetService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|mediaProjection">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Continuously drives an always-on virtual pet on the secondary rear display" />
@@ -102,13 +128,5 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:multiprocess="false"
-            android:enabled="true"
-            android:exported="true"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>

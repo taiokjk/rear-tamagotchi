@@ -657,7 +657,9 @@ const App = {
         });
 
         // gamepad
-        window.addEventListener("gamepadconnected", () => {
+        // Rear Tamagotchi: not on the phone. The listener alone starts a gamepad polling thread
+        // (about 2% of a core, measured 2026-12-16), and its buttons press the hidden toy shell.
+        window.AndroidPhone || window.addEventListener("gamepadconnected", () => {
             if (App.temp.gamepadDrawEvent) return;
 
             const gamepadKeys = {};
@@ -713,7 +715,10 @@ const App = {
     },
     registerLoadEvents: function () {
         const initializeRenderer = () => {
-            App.targetFps = 60;
+            // Rear Tamagotchi: 30, not upstream's 60. Every frame redraws the whole canvas, and at
+            // 60 that kept two CPU cores busy for as long as the rear display was lit (measured
+            // 2026-12-16). Movement is scaled by deltaTime, so the game runs at the same speed.
+            App.targetFps = 30;
             App.fpsInterval = 1000 / App.targetFps;
             App.fpsLastTime = Date.now();
             App.fpsStartTime = App.fpsLastTime;
@@ -1233,18 +1238,28 @@ const App = {
         App.hour = App.date.getHours();
         App.fullTime = App.date.getTime();
 
-        requestAnimationFrame(App.onFrameUpdate);
-
         const fpsElapsedTime = App.fullTime - App.fpsLastTime;
+        // Rear Tamagotchi: web/phone/idle-fps.js lowers the rate while nobody is touching the pet.
+        const fpsInterval = App.frameInterval?.() ?? App.fpsInterval;
 
-        if (fpsElapsedTime > App.fpsInterval) {
+        // Rear Tamagotchi: upstream asks for an animation frame on every vsync and skips the ones
+        // it does not want. In a WebView each of those still runs the whole frame pipeline in both
+        // the page and the app (120 a second here, measured 2026-12-16), so sleep through the gap
+        // on a timer and ask for a frame only once one is due.
+        const fpsWait = fpsElapsedTime > fpsInterval
+            ? fpsInterval - (fpsElapsedTime % fpsInterval)
+            : fpsInterval - fpsElapsedTime;
+        if (fpsWait > 20) setTimeout(() => requestAnimationFrame(App.onFrameUpdate), fpsWait);
+        else requestAnimationFrame(App.onFrameUpdate);
+
+        if (fpsElapsedTime > fpsInterval) {
             // everything here capped to targetFps
             // time and playtime
             App.time = time;
             App.accurateDeltaTime = time - App.lastTime;
             App.playTime += App.accurateDeltaTime;
             App.lastTime = time;
-            App.fpsLastTime = App.fullTime - (fpsElapsedTime % App.fpsInterval);
+            App.fpsLastTime = App.fullTime - (fpsElapsedTime % fpsInterval);
 
             // simulating offline progression
             if (App.accurateDeltaTime > 5000) {
