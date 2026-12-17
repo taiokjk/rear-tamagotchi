@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.graphics.Color
+import android.graphics.Outline
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.text.Editable
@@ -15,16 +16,15 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.CheckBox
+import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.TextView
 import android.widget.Toast
+import lamginx.reartama.R
 import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.PetConfig
 import lamginx.reartama.data.TemperatureUnit
@@ -34,10 +34,11 @@ import lamginx.reartama.service.PetService
 import lamginx.reartama.service.WeatherPoll
 import kotlin.math.roundToInt
 
-/** The front-screen setup app: permission rows, then the few choices the pet needs. */
+/** The front-screen setup app: the pet's state, permission rows, then the few choices the pet needs. Its look is [Pastel]'s. */
 class MainActivity : Activity() {
 
     private lateinit var content: LinearLayout
+    private lateinit var ui: Pastel
     private lateinit var config: PetConfig
     private lateinit var host: RearHost
     private var locationAsked = false
@@ -46,11 +47,24 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         config = ConfigStore.load(this)
         host = RearHost(applicationContext)
+        ui = Pastel(this)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(32), dp(20), dp(32))
+            setPadding(ui.dp(16), ui.dp(20), ui.dp(16), ui.dp(28))
         }
-        setContentView(ScrollView(this).apply { addView(content) })
+        setContentView(
+            ScrollView(this).apply {
+                setBackgroundColor(ui.ground)
+                clipToPadding = false
+                // The window runs under the system's bars: keep the list clear of them and of the camera's hole.
+                setOnApplyWindowInsetsListener { v, insets ->
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    insets
+                }
+                addView(content)
+            },
+        )
     }
 
     override fun onResume() {
@@ -109,27 +123,97 @@ class MainActivity : Activity() {
 
     private fun render() {
         content.removeAllViews()
-        content.addView(text("Rear Tamagotchi", 24f, bold = true))
+        content.addView(header())
+        content.addView(statusCard())
 
         if (Setup.magicRearInstalled(packageManager)) {
             content.addView(
-                text(
-                    "Magic Rear is installed. It uses the same rear display, so turn it off " +
-                        "or uninstall it before running the pet.",
-                    14f, colour = Color.rgb(0xB0, 0x60, 0x00),
-                ).apply { setPadding(0, dp(12), 0, 0) },
+                ui.card(ui.lemon).apply {
+                    addView(
+                        ui.text(
+                            "Magic Rear is installed. It uses the same rear display, so turn it off " +
+                                "or uninstall it before running the pet.",
+                            14f, colour = ui.warn,
+                        ),
+                    )
+                },
             )
         }
 
         askForLocationIfNeeded()
         refreshFix()
-        Setup.steps(this).forEach { content.addView(stepRow(it)) }
+        content.addView(setupCard(Setup.steps(this)))
+        content.addView(weatherCard())
+        content.addView(backDisplayCard())
+        content.addView(viewfinderCard())
+    }
 
-        content.addView(text("Weather city", 16f, bold = true).apply { setPadding(0, dp(24), 0, 0) })
-        content.addView(
-            EditText(this).apply {
+    private fun header(): View = ui.row(
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(ui.text("Rear Tamagotchi", 28f, bold = true))
+            addView(ui.text("A pet for the display on the back", 14.5f, colour = ui.inkSoft))
+        },
+        ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher_round)
+            layoutParams = LinearLayout.LayoutParams(ui.dp(56), ui.dp(56))
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) = outline.setOval(0, 0, view.width, view.height)
+            }
+            clipToOutline = true
+        },
+    ).apply { setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(6)) }
+
+    /** Whether the pet is on the back, and the two buttons that put it there and take it off. */
+    private fun statusCard(): View {
+        val on = config.showOnBack
+        val state =
+            if (on) ui.pill("\u25CF  On the back", ui.goodSoft, ui.good)
+            else ui.pill("\u25CB  Off the back", ui.surface, ui.inkSoft)
+        return ui.card(ui.lavender, "Your pet", state).apply {
+            addView(
+                ui.text(
+                    if (on) "The pet lives on the rear display and comes back by itself after a restart."
+                    else "The pet is off the back and stays off until you show it again.",
+                    14f, colour = ui.inkSoft,
+                ),
+            )
+            addView(RearPreview(context, ui.frame).apply { off = !on }, previewParams())
+            val show = ui.button("Show on back", filled = true) { showOnBack() }.also { ui.enable(it, host.ready) }
+            val remove = ui.button("Remove from back", filled = false) { removeFromBack() }
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, ui.dp(16), 0, 0)
+                    addView(show, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(10) })
+                    addView(remove, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                },
+            )
+        }
+    }
+
+    private fun setupCard(steps: List<Setup.Step>): View {
+        val counted = steps.filter { it.satisfied != null }
+        val done = counted.count { it.satisfied == true }
+        val all = done == counted.size
+        val count = ui.pill("$done of ${counted.size} ready", if (all) ui.goodSoft else ui.warnSoft, if (all) ui.good else ui.warn)
+        return ui.card(ui.surface, "Setup", count).apply {
+            background = ui.rounded(ui.surface, 26, ui.edge)
+            steps.forEach { addView(stepRow(it)) }
+        }
+    }
+
+    private fun weatherCard(): View = ui.card(ui.sky, "Weather").apply {
+        addView(ui.text("City", 15f, bold = true).apply { setPadding(0, ui.dp(6), 0, ui.dp(8)) })
+        addView(
+            EditText(context).apply {
                 hint = "Leave empty to use this phone's location"
                 setSingleLine()
+                textSize = 15f
+                setTextColor(ui.ink)
+                setHintTextColor(ui.inkSoft)
+                background = ui.rounded(ui.surface, 16)
+                setPadding(ui.dp(16), ui.dp(13), ui.dp(16), ui.dp(13))
                 setText(config.weatherCity.orEmpty())
                 addTextChangedListener(object : TextWatcher {
                     override fun afterTextChanged(s: Editable?) {
@@ -140,34 +224,35 @@ class MainActivity : Activity() {
                 })
             },
         )
-
-        content.addView(text("Temperature", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) })
-        content.addView(
-            RadioGroup(this).apply {
-                orientation = RadioGroup.HORIZONTAL
-                TemperatureUnit.entries.forEach { unit ->
-                    addView(
-                        RadioButton(context).apply {
-                            id = View.generateViewId()
-                            this.text = if (unit == TemperatureUnit.C) "\u00B0C" else "\u00B0F"
-                            isChecked = config.temperatureUnit == unit
-                            setOnClickListener {
-                                update { it.copy(temperatureUnit = unit) }
-                                sendBroadcast(Intent(PetService.ACTION_UNIT_CHANGED).setPackage(packageName))
-                            }
-                        },
-                    )
-                }
-            },
+        // What the room's thermometer and weather would read, in the unit chosen: an example, not a reading.
+        val sample = ui.pill("", ui.surface)
+        val showSample = { unit: TemperatureUnit -> sample.text = if (unit == TemperatureUnit.C) "\u2600  24\u00B0C" else "\u2600  75\u00B0F" }
+        showSample(config.temperatureUnit)
+        addView(
+            ui.row(
+                ui.text("Temperature", 15f, bold = true),
+                ui.segments(TemperatureUnit.entries.map { it to if (it == TemperatureUnit.C) "\u00B0C" else "\u00B0F" }, config.temperatureUnit) { unit ->
+                    update { it.copy(temperatureUnit = unit) }
+                    showSample(unit)
+                    sendBroadcast(Intent(PetService.ACTION_UNIT_CHANGED).setPackage(packageName))
+                },
+            ).apply { setPadding(0, ui.dp(16), 0, 0) },
         )
+        addView(ui.row(ui.note("In the room it reads like this"), sample).apply { setPadding(0, ui.dp(8), 0, 0) })
+    }
 
-        content.addView(text("Rear brightness", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) })
-        val brightness = SeekBar(this).apply {
-            max = 254
-            progress = (config.rearBrightness ?: 128).coerceIn(1, 255) - 1
-            isEnabled = !config.rearBrightnessAuto
+    private fun backDisplayCard(): View = ui.card(ui.mint, "Back display").apply {
+        // The back as these two settings leave it: the room at the brightness, the game's menu at its size.
+        val preview = RearPreview(context, ui.frame)
+        addView(preview, previewParams())
+        addView(ui.caption("Preview of the back"))
+        // Auto is the phone's to decide, so it is shown fully lit.
+        val showLevel = { auto: Boolean, progress: Int -> preview.brightness = if (auto) 1f else progress / 254f }
+        val brightness = ui.slider(254, (config.rearBrightness ?: 128).coerceIn(1, 255) - 1).apply {
+            ui.enable(this, !config.rearBrightnessAuto)
+            showLevel(config.rearBrightnessAuto, progress)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = Unit
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = showLevel(false, value)
                 override fun onStartTrackingTouch(bar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     val level = (bar?.progress ?: return) + 1
@@ -176,67 +261,45 @@ class MainActivity : Activity() {
                 }
             })
         }
-        content.addView(
-            CheckBox(this).apply {
-                this.text = "Auto"
-                isChecked = config.rearBrightnessAuto
-                setOnCheckedChangeListener { _, auto ->
-                    // Manual takes the slider's level at once, so unticking never leaves the
+        val auto = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ui.text("Auto", 14f, colour = ui.inkSoft).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = ui.dp(8) } })
+            addView(
+                ui.switch(config.rearBrightnessAuto) { on ->
+                    // Manual takes the slider's level at once, so turning auto off never leaves the
                     // rear at whatever auto had it on.
-                    update { it.copy(rearBrightnessAuto = auto, rearBrightness = brightness.progress + 1) }
-                    brightness.isEnabled = !auto
+                    update { it.copy(rearBrightnessAuto = on, rearBrightness = brightness.progress + 1) }
+                    ui.enable(brightness, !on)
+                    showLevel(on, brightness.progress)
                     brightnessChanged()
-                }
-            },
-        )
-        content.addView(brightness)
+                },
+            )
+        }
+        addView(ui.row(ui.text("Brightness", 15f, bold = true), auto).apply { setPadding(0, ui.dp(12), 0, 0) })
+        addView(brightness)
 
         val steps = ((PetConfig.UI_SCALE_MAX - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()
         val scaleAt = { p: Int -> ((PetConfig.UI_SCALE_MIN + p * PetConfig.UI_SCALE_STEP) * 10).roundToInt() / 10f }
-        val uiLabel = text("", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) }
-        val showUi = { v: Float -> uiLabel.text = "Rear menu size: ${"%.1f".format(v)}\u00D7" }
+        val value = ui.pill("", ui.surface)
+        val showUi = { v: Float -> value.text = "${"%.1f".format(v)}\u00D7"; preview.menuScale = v }
         showUi(PetConfig.clampUiScale(config.rearUiScale))
-        content.addView(uiLabel)
-        content.addView(text("How big menus and popups are on the back. The room and pet keep their size.", 13f, colour = Color.GRAY))
-        content.addView(
-            SeekBar(this).apply {
-                max = steps
-                progress = ((PetConfig.clampUiScale(config.rearUiScale) - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()
+        addView(ui.row(ui.text("Menu size", 15f, bold = true), value).apply { setPadding(0, ui.dp(14), 0, 0) })
+        addView(ui.note("How big menus and popups are on the back. The room and pet keep their size."))
+        addView(
+            ui.slider(steps, ((PetConfig.clampUiScale(config.rearUiScale) - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()).apply {
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) = showUi(scaleAt(value))
                     override fun onStartTrackingTouch(bar: SeekBar?) = Unit
                     override fun onStopTrackingTouch(bar: SeekBar?) {
-                        val ui = scaleAt(bar?.progress ?: return)
-                        update { it.copy(rearUiScale = ui) }
+                        val scale = scaleAt(bar?.progress ?: return)
+                        update { it.copy(rearUiScale = scale) }
                         sendBroadcast(
-                            Intent(RearActivity.ACTION_UI_SCALE).setPackage(packageName).putExtra(RearActivity.EXTRA_UI_SCALE, ui),
+                            Intent(RearActivity.ACTION_UI_SCALE).setPackage(packageName).putExtra(RearActivity.EXTRA_UI_SCALE, scale),
                         )
                     }
                 })
             },
-        )
-
-        addViewfinderSettings()
-
-        content.addView(
-            Button(this).apply {
-                this.text = "Show on back"
-                isEnabled = host.ready
-                setOnClickListener { showOnBack() }
-            },
-        )
-
-        content.addView(
-            Button(this).apply {
-                this.text = "Remove from back"
-                setOnClickListener { removeFromBack() }
-            },
-        )
-        content.addView(
-            text(
-                "Takes the pet off the back and keeps it off. \"Show on back\" puts it back.",
-                13f, colour = Color.GRAY,
-            ),
         )
     }
 
@@ -271,25 +334,47 @@ class MainActivity : Activity() {
      * band is told to the service each time an edge is let go, so a viewfinder already on the
      * back follows it: the way to set it is to watch the back while moving these.
      */
-    private fun addViewfinderSettings() {
-        content.addView(text("Camera viewfinder on the back", 16f, bold = true).apply { setPadding(0, dp(16), 0, 0) })
-        content.addView(
-            text(
+    private fun viewfinderCard(): View = ui.card(ui.peach, "Camera viewfinder").apply {
+        addView(
+            ui.text(
                 "A button over the camera app shows this part of the front screen on the back: " +
                     "from the top edge to the bottom edge below, as shares of the screen's height. " +
                     "Swiping down from the top edge of the back shows the whole front screen instead.",
-                13f, colour = Color.GRAY,
+                13f, colour = ui.inkSoft,
             ),
         )
         val (top, bottom) = config.viewfinderBand()
         val minSpan = (PetConfig.VIEWFINDER_MIN_SPAN * VIEWFINDER_STEPS).roundToInt()
-        val topLabel = text("", 14f)
-        val bottomLabel = text("", 14f)
-        val topBar = SeekBar(this).apply { max = VIEWFINDER_STEPS; progress = (top * VIEWFINDER_STEPS).roundToInt() }
-        val bottomBar = SeekBar(this).apply { max = VIEWFINDER_STEPS; progress = (bottom * VIEWFINDER_STEPS).roundToInt() }
+        val topValue = ui.pill("", ui.surface)
+        val bottomValue = ui.pill("", ui.surface)
+        val topBar = ui.slider(VIEWFINDER_STEPS, (top * VIEWFINDER_STEPS).roundToInt())
+        val bottomBar = ui.slider(VIEWFINDER_STEPS, (bottom * VIEWFINDER_STEPS).roundToInt())
+        // The camera app on the front with the band marked, and the back as the mirror would lay that band out.
+        val front = FrontPreview(context, ui.frame, ui.accent)
+        val back = RearPreview(context, ui.frame)
+        var fill = config.viewfinderFill
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, ui.dp(14), 0, 0)
+                addView(
+                    LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(front); addView(ui.caption("Front")) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.3f).apply { marginEnd = ui.dp(14) },
+                )
+                addView(
+                    LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(back); addView(ui.caption("Back")) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.7f),
+                )
+            },
+        )
         val label = {
-            topLabel.text = "Top edge: ${"%.1f".format(topBar.progress * 100f / VIEWFINDER_STEPS)}%"
-            bottomLabel.text = "Bottom edge: ${"%.1f".format(bottomBar.progress * 100f / VIEWFINDER_STEPS)}%"
+            val t = topBar.progress.toFloat() / VIEWFINDER_STEPS
+            val b = bottomBar.progress.toFloat() / VIEWFINDER_STEPS
+            topValue.text = "${"%.1f".format(t * 100f)}%"
+            bottomValue.text = "${"%.1f".format(b * 100f)}%"
+            front.band = t to b
+            back.mirror = Triple(t, b, fill)
         }
         val store = {
             update {
@@ -321,53 +406,74 @@ class MainActivity : Activity() {
         topBar.setOnSeekBarChangeListener(listener(topBar, bottomBar, true))
         bottomBar.setOnSeekBarChangeListener(listener(bottomBar, topBar, false))
         label()
-        content.addView(topLabel)
-        content.addView(topBar)
-        content.addView(bottomLabel)
-        content.addView(bottomBar)
-        content.addView(
-            CheckBox(this).apply {
-                this.text = "Fill the back (crops the picture)"
-                isChecked = config.viewfinderFill
-                setOnCheckedChangeListener { _, fill ->
-                    update { it.copy(viewfinderFill = fill) }
+        addView(ui.row(ui.text("Top edge", 15f, bold = true), topValue).apply { setPadding(0, ui.dp(14), 0, 0) })
+        addView(topBar)
+        addView(ui.row(ui.text("Bottom edge", 15f, bold = true), bottomValue).apply { setPadding(0, ui.dp(6), 0, 0) })
+        addView(bottomBar)
+        addView(
+            ui.row(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(ui.text("Fill the back", 15f, bold = true))
+                    addView(ui.note("Crops the picture instead of fitting it whole."))
+                },
+                ui.switch(config.viewfinderFill) { on ->
+                    fill = on
+                    update { it.copy(viewfinderFill = on) }
+                    label()
                     viewfinderChanged()
-                }
-            },
+                },
+            ).apply { setPadding(0, ui.dp(8), 0, ui.dp(16)) },
         )
-        content.addView(
-            Button(this).apply {
-                this.text = "Reset viewfinder area"
-                setOnClickListener {
-                    update {
-                        it.copy(
-                            viewfinderTop = PetConfig.VIEWFINDER_TOP_DEFAULT,
-                            viewfinderBottom = PetConfig.VIEWFINDER_BOTTOM_DEFAULT,
-                        )
-                    }
-                    viewfinderChanged()
-                    render()
+        addView(
+            ui.button("Reset viewfinder area", filled = false) {
+                update {
+                    it.copy(
+                        viewfinderTop = PetConfig.VIEWFINDER_TOP_DEFAULT,
+                        viewfinderBottom = PetConfig.VIEWFINDER_BOTTOM_DEFAULT,
+                    )
                 }
+                viewfinderChanged()
+                render()
             },
         )
     }
+
+    private fun previewParams() =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(14) }
 
     private fun viewfinderChanged() {
         sendBroadcast(Intent(PetService.ACTION_VIEWFINDER_CHANGED).setPackage(packageName))
     }
 
     private fun stepRow(step: Setup.Step): View {
-        val tick = when (step.satisfied) {
-            true -> "\u2713 "
-            false -> "\u25CB "
-            null -> "\u2022 "
+        val badge = when (step.satisfied) {
+            true -> ui.badge("\u2713", ui.goodSoft, ui.good)
+            false -> ui.badge("!", ui.warnSoft, ui.warn)
+            null -> ui.badge("i", ui.lavender, ui.accent)
         }
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(4))
-            addView(text(tick + step.title, 16f, bold = true))
-            addView(text(step.why, 13f, colour = Color.GRAY))
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(ui.dp(8), ui.dp(12), ui.dp(4), ui.dp(12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = -ui.dp(8)
+                marginEnd = -ui.dp(4)
+            }
+            addView(badge)
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(ui.dp(14), ui.dp(2), ui.dp(8), 0)
+                    addView(ui.text(step.title, 15.5f, bold = true))
+                    addView(ui.note(step.why))
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
             if (step.open != null) {
+                addView(ui.text("\u203A", 24f, colour = ui.inkSoft).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_VERTICAL }
+                })
+                background = ui.pressable(ui.rounded(Color.TRANSPARENT, 16), mask = ui.rounded(Color.WHITE, 16))
                 isClickable = true
                 setOnClickListener { open(step) }
             }
@@ -386,20 +492,6 @@ class MainActivity : Activity() {
         config = change(config)
         ConfigStore.save(this, config)
     }
-
-    private fun text(s: String, size: Float, bold: Boolean = false, colour: Int = Color.BLACK) =
-        TextView(this).apply {
-            text = s
-            textSize = size
-            setTextColor(colour)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-            gravity = Gravity.START
-        }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private companion object {
         const val FIX_TIMEOUT_MS = 15_000L
