@@ -625,13 +625,29 @@ const App = {
             App.mouse.screenX = target.clientX;
             App.mouse.screenY = target.clientY;
         };
+        // Rear Tamagotchi: a press stays down until a drawn frame has read it (src/TapLatch.js);
+        // upstream cleared it on release, so a tap shorter than the gap between frames was lost.
+        App.tapLatch = TapLatch.createTapLatch(App.mouse);
+        // The browser follows every touch tap with a synthetic mousedown/mouseup pair. Upstream never
+        // saw it (down and up in the same instant); latched, it would count as a second tap.
+        let lastTouchMs = -Infinity;
+        const isGhostMouse = (evt) => {
+            if (evt.type.startsWith("touch")) {
+                lastTouchMs = evt.timeStamp;
+                return false;
+            }
+            return evt.timeStamp - lastTouchMs < 1000;
+        };
         const mouseDownHandler = (evt) => {
-            App.mouse.isDown = true;
+            if (isGhostMouse(evt)) return;
+            App.tapLatch.down();
             moveEventHandler(evt);
             document.body.classList.remove("button-mode");
+            App.wakeFrame();
         };
         const mouseUpHandler = (evt) => {
-            App.mouse.isDown = false;
+            if (isGhostMouse(evt)) return;
+            App.tapLatch.up();
         };
 
         document.addEventListener("mousemove", moveEventHandler);
@@ -1233,6 +1249,14 @@ const App = {
             fn?.();
         });
     },
+    // Rear Tamagotchi: a press ends the idle sleep between frames, so the game answers a tap at
+    // the active frame rate rather than up to one idle frame (83-100 ms) later.
+    wakeFrame: function () {
+        if (!App.frameTimer) return;
+        clearTimeout(App.frameTimer);
+        App.frameTimer = null;
+        requestAnimationFrame(App.onFrameUpdate);
+    },
     onFrameUpdate: function (time) {
         App.date = new Date();
         App.hour = App.date.getHours();
@@ -1249,8 +1273,12 @@ const App = {
         const fpsWait = fpsElapsedTime > fpsInterval
             ? fpsInterval - (fpsElapsedTime % fpsInterval)
             : fpsInterval - fpsElapsedTime;
-        if (fpsWait > 20) setTimeout(() => requestAnimationFrame(App.onFrameUpdate), fpsWait);
-        else requestAnimationFrame(App.onFrameUpdate);
+        if (fpsWait > 20) {
+            App.frameTimer = setTimeout(() => {
+                App.frameTimer = null;
+                requestAnimationFrame(App.onFrameUpdate);
+            }, fpsWait);
+        } else requestAnimationFrame(App.onFrameUpdate);
 
         if (fpsElapsedTime > fpsInterval) {
             // everything here capped to targetFps
@@ -1273,6 +1301,7 @@ const App = {
             App.drawer?.draw();
             App.onDraw?.();
             App.registeredDrawEvents.forEach((fn) => fn?.());
+            App.tapLatch?.endFrame();
         }
 
         // App.drawer.pixelate();

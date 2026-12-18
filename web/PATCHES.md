@@ -43,6 +43,7 @@
 - `App.onFrameUpdate` no longer requests an animation frame on every vsync: it sleeps on a timer until the next frame is due, then requests one. In the WebView every request ran the frame pipeline in the page and the app, 120 times a second.
 - `AudioChannel` (`Main.js`) suspends its `AudioContext` 2 s after the last sound ends and resumes it in `play()`; a running context cost about 10% of a core even with sound off.
 - The `gamepadconnected` listener is not registered when `window.AndroidPhone` exists (it started a polling thread).
+- Taps: the games read `App.mouse.isDown` once per drawn frame, and upstream cleared it on release, so at these frame gaps (33 ms, 83-100 ms idle) a quick tap was often never seen. `Tamaweb/src/TapLatch.js` keeps a press down until `App.onFrameUpdate` has finished one drawn frame (`App.tapLatch.endFrame()`); a press also calls `App.wakeFrame()`, which ends the idle sleep so the next frame comes at the active rate. The synthetic mouse events that follow a touch are ignored for 1 s, or the latch would count them as a second tap.
 - Measured on the phone 2026-12-16, pet window + web renderer, % of one core: 60 fps upstream loop about 157; 30 fps 114; now 47 idle, 95 while touched.
 
 ## Widened engine (wide game, phase 1)
