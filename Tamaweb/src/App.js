@@ -625,13 +625,29 @@ const App = {
             App.mouse.screenX = target.clientX;
             App.mouse.screenY = target.clientY;
         };
+        // Rear Tamagotchi: a press stays down until a drawn frame has read it (src/TapLatch.js);
+        // upstream cleared it on release, so a tap shorter than the gap between frames was lost.
+        App.tapLatch = TapLatch.createTapLatch(App.mouse);
+        // The browser follows every touch tap with a synthetic mousedown/mouseup pair. Upstream never
+        // saw it (down and up in the same instant); latched, it would count as a second tap.
+        let lastTouchMs = -Infinity;
+        const isGhostMouse = (evt) => {
+            if (evt.type.startsWith("touch")) {
+                lastTouchMs = evt.timeStamp;
+                return false;
+            }
+            return evt.timeStamp - lastTouchMs < 1000;
+        };
         const mouseDownHandler = (evt) => {
-            App.mouse.isDown = true;
+            if (isGhostMouse(evt)) return;
+            App.tapLatch.down();
             moveEventHandler(evt);
             document.body.classList.remove("button-mode");
+            App.wakeFrame();
         };
         const mouseUpHandler = (evt) => {
-            App.mouse.isDown = false;
+            if (isGhostMouse(evt)) return;
+            App.tapLatch.up();
         };
 
         document.addEventListener("mousemove", moveEventHandler);
@@ -657,7 +673,9 @@ const App = {
         });
 
         // gamepad
-        window.addEventListener("gamepadconnected", () => {
+        // Rear Tamagotchi: not on the phone. The listener alone starts a gamepad polling thread
+        // (about 2% of a core, measured 2026-12-16), and its buttons press the hidden toy shell.
+        window.AndroidPhone || window.addEventListener("gamepadconnected", () => {
             if (App.temp.gamepadDrawEvent) return;
 
             const gamepadKeys = {};
@@ -713,7 +731,10 @@ const App = {
     },
     registerLoadEvents: function () {
         const initializeRenderer = () => {
-            App.targetFps = 60;
+            // Rear Tamagotchi: 30, not upstream's 60. Every frame redraws the whole canvas, and at
+            // 60 that kept two CPU cores busy for as long as the rear display was lit (measured
+            // 2026-12-16). Movement is scaled by deltaTime, so the game runs at the same speed.
+            App.targetFps = 30;
             App.fpsInterval = 1000 / App.targetFps;
             App.fpsLastTime = Date.now();
             App.fpsStartTime = App.fpsLastTime;
@@ -1228,23 +1249,45 @@ const App = {
             fn?.();
         });
     },
+    // Rear Tamagotchi: a press ends the idle sleep between frames, so the game answers a tap at
+    // the active frame rate rather than up to one idle frame (83-100 ms) later.
+    wakeFrame: function () {
+        if (!App.frameTimer) return;
+        clearTimeout(App.frameTimer);
+        App.frameTimer = null;
+        requestAnimationFrame(App.onFrameUpdate);
+    },
     onFrameUpdate: function (time) {
         App.date = new Date();
         App.hour = App.date.getHours();
         App.fullTime = App.date.getTime();
 
-        requestAnimationFrame(App.onFrameUpdate);
-
         const fpsElapsedTime = App.fullTime - App.fpsLastTime;
+        // Rear Tamagotchi: web/phone/idle-fps.js lowers the rate while nobody is touching the pet.
+        const fpsInterval = App.frameInterval?.() ?? App.fpsInterval;
 
-        if (fpsElapsedTime > App.fpsInterval) {
+        // Rear Tamagotchi: upstream asks for an animation frame on every vsync and skips the ones
+        // it does not want. In a WebView each of those still runs the whole frame pipeline in both
+        // the page and the app (120 a second here, measured 2026-12-16), so sleep through the gap
+        // on a timer and ask for a frame only once one is due.
+        const fpsWait = fpsElapsedTime > fpsInterval
+            ? fpsInterval - (fpsElapsedTime % fpsInterval)
+            : fpsInterval - fpsElapsedTime;
+        if (fpsWait > 20) {
+            App.frameTimer = setTimeout(() => {
+                App.frameTimer = null;
+                requestAnimationFrame(App.onFrameUpdate);
+            }, fpsWait);
+        } else requestAnimationFrame(App.onFrameUpdate);
+
+        if (fpsElapsedTime > fpsInterval) {
             // everything here capped to targetFps
             // time and playtime
             App.time = time;
             App.accurateDeltaTime = time - App.lastTime;
             App.playTime += App.accurateDeltaTime;
             App.lastTime = time;
-            App.fpsLastTime = App.fullTime - (fpsElapsedTime % App.fpsInterval);
+            App.fpsLastTime = App.fullTime - (fpsElapsedTime % fpsInterval);
 
             // simulating offline progression
             if (App.accurateDeltaTime > 5000) {
@@ -1258,6 +1301,7 @@ const App = {
             App.drawer?.draw();
             App.onDraw?.();
             App.registeredDrawEvents.forEach((fn) => fn?.());
+            App.tapLatch?.endFrame();
         }
 
         // App.drawer.pixelate();

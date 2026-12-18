@@ -1,0 +1,566 @@
+<!doctype html>
+<!-- A model of the phone for the README's clips: see tools/readme-3d.js.
+     Modelled on the product pictures in xiaomi-18-pro-max/ (body, camera plateau, lenses, the pill
+     and flash under it, the keys), around the rear display's real geometry (976x596, lens centres
+     and radii as the app is given them). The pet on the back is the game's own render
+     (tools/readme-shots.js); the home screen and the camera app are drawn here, and the picture in
+     the camera is a stock photo (photo.jpg). -->
+<meta charset="utf-8">
+<style>
+    html, body { margin: 0; width: 720px; height: 440px; overflow: hidden; background: radial-gradient(120% 100% at 50% 20%, #fbfbfc, #e3e4e8); font: 600 15px/1.3 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #2e3035; }
+    canvas#gl { position: absolute; inset: 0; width: 720px; height: 440px; }
+    .label { position: absolute; top: 14px; width: 120px; margin-left: -60px; text-align: center; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #8d9098; }
+    #caption { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; }
+    #caption span { display: inline-block; padding: 7px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 6px rgba(30, 34, 50, 0.2); }
+</style>
+<canvas id="gl"></canvas>
+<div class="label" id="labelA"></div>
+<div class="label" id="labelB"></div>
+<div id="caption"><span></span></div>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---- sizes, in centimetres -------------------------------------------------------------------
+const BODY = { w: 7.76, h: 16.3, d: 0.8, r: 1.05, edge: 0.13 };
+// The black glass of the camera plateau, and how far its top and sides sit from the body's.
+const GLASS = { w: 6.66, h: 4.3, r: 0.82, inset: 0.55, z: 0.265 };
+const REAR = { pxW: 976, pxH: 596, w: 6.36 };
+REAR.h = REAR.w * REAR.pxH / REAR.pxW;
+const LENSES = [{ cx: 145, cy: 143, r: 133, kind: 'wide' }, { cx: 141, cy: 444, r: 134, kind: 'tele' }];
+const CUTOUT_PX = 296;
+const CORNER_PX = 101;
+const FRONT = { pxW: 604, pxH: 1312, w: 7.28 };
+FRONT.h = FRONT.w * FRONT.pxH / FRONT.pxW;
+const PET_FRAMES = 48;
+// The camera on the shelf, in the rendered room's pixels.
+const CAMERA_ITEM = { x: 571, y: 50 };
+
+// ---- the two screens' pictures ---------------------------------------------------------------
+const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const rearCanvas = canvasOf(REAR.pxW, REAR.pxH), rear = rearCanvas.getContext('2d');
+const frontCanvas = canvasOf(FRONT.pxW, FRONT.pxH), front = frontCanvas.getContext('2d');
+const petFrames = [];
+let picture = null;
+const UI_FONT = '-apple-system, "Helvetica Neue", Helvetica, Arial';
+
+/** The photo covering (x, y, w, h): its point [focus] (the middle of the group, unless given) lands on the box's point [at], both 0..1. */
+function photo(ctx, x, y, w, h, { focus = [0.57, 0.6], at = [0.5, 0.6], zoom = 1 } = {}) {
+    const s = Math.max(w / picture.width, h / picture.height) * zoom;
+    const pw = picture.width * s, ph = picture.height * s;
+    const dx = Math.min(0, Math.max(w - pw, w * at[0] - focus[0] * pw));
+    const dy = Math.min(0, Math.max(h - ph, h * at[1] - focus[1] * ph));
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.drawImage(picture, x + dx, y + dy, pw, ph);
+    ctx.restore();
+}
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+const disc = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); };
+
+function statusBar(ctx, colour) {
+    ctx.fillStyle = colour; ctx.textAlign = 'left'; ctx.font = `600 27px ${UI_FONT}`;
+    ctx.fillText('9:41', 52, 62);
+    for (let i = 0; i < 4; i++) ctx.fillRect(430 + i * 9, 58 - 6 - i * 5, 6, 6 + i * 5);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = colour; roundRect(ctx, 500, 40, 46, 22, 7); ctx.stroke();
+    roundRect(ctx, 504, 44, 30, 14, 4); ctx.fill();
+}
+function frontHome() {
+    const W = FRONT.pxW, H = FRONT.pxH;
+    const g = front.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#1d2a55'); g.addColorStop(0.5, '#6a4f9c'); g.addColorStop(1, '#f09a7c');
+    front.fillStyle = g; front.fillRect(0, 0, W, H);
+    const glow = front.createRadialGradient(W * 0.75, H * 0.3, 20, W * 0.75, H * 0.3, 520);
+    glow.addColorStop(0, 'rgba(255,190,150,0.5)'); glow.addColorStop(1, 'rgba(255,190,150,0)');
+    front.fillStyle = glow; front.fillRect(0, 0, W, H);
+    statusBar(front, '#fff');
+    front.fillStyle = '#fff'; front.textAlign = 'center';
+    front.font = `200 132px ${UI_FONT}`; front.fillText('9:41', W / 2, 310);
+    front.font = `500 29px ${UI_FONT}`; front.fillText('Thursday 17 December', W / 2, 362);
+    const colours = ['#34a8eb', '#ea5846', '#fabe32', '#965adc', '#3fbf7f', '#ff8a5c', '#5c6bc0', '#26a69a'];
+    const icon = (x, y, colour) => {
+        const ig = front.createLinearGradient(x, y, x, y + 96);
+        ig.addColorStop(0, colour); ig.addColorStop(1, 'rgba(0,0,0,0.22)');
+        front.fillStyle = colour; roundRect(front, x, y, 96, 96, 27); front.fill();
+        front.fillStyle = ig; front.globalAlpha = 0.5; roundRect(front, x, y, 96, 96, 27); front.fill(); front.globalAlpha = 1;
+    };
+    for (let i = 0; i < 12; i++) icon(58 + (i % 4) * 131, 650 + Math.floor(i / 4) * 150, colours[i % colours.length]);
+    front.fillStyle = 'rgba(255,255,255,0.24)'; roundRect(front, 36, 1128, W - 72, 136, 44); front.fill();
+    for (let i = 0; i < 4; i++) icon(58 + i * 131, 1148, colours[(i + 3) % colours.length]);
+    front.fillStyle = 'rgba(255,255,255,0.85)'; roundRect(front, W / 2 - 80, 1288, 160, 7, 4); front.fill();
+}
+// The camera's viewfinder on the front screen, as fractions of its height (PetConfig's defaults): a 3:4 picture.
+const BAND = { top: 0.134, bottom: 0.753 };
+/** A small rounded black square, as the camera draws its rear-display button; [colour] is its glyph's. */
+function chip(x, y, size, colour, edge, glyph) {
+    front.fillStyle = 'rgba(0,0,0,0.85)'; roundRect(front, x, y, size, size, size * 0.21); front.fill();
+    front.strokeStyle = edge; front.lineWidth = 1.5; front.stroke();
+    front.strokeStyle = colour; front.fillStyle = colour; front.lineWidth = size * 0.075; front.lineCap = 'round'; front.lineJoin = 'round';
+    glyph(x, y, size);
+}
+/**
+ * The camera app, with the app's viewfinder button beside the camera's own rear-display button
+ * in its top strip (ViewfinderButton: the same black square, its glyph yellow while on).
+ */
+function frontCamera(on, pressed) {
+    const W = FRONT.pxW, H = FRONT.pxH;
+    front.fillStyle = '#000'; front.fillRect(0, 0, W, H);
+    const top = Math.round(H * BAND.top), bottom = Math.round(H * BAND.bottom);
+    photo(front, 0, top, W, bottom - top);
+    front.strokeStyle = '#fff'; front.fillStyle = '#fff'; front.lineWidth = 3;
+    for (const x of [40, 112, 184, 490, 562]) { disc(front, x, 88, 13); front.stroke(); }
+    front.beginPath(); front.moveTo(286, 84); front.lineTo(302, 94); front.lineTo(318, 84); front.stroke();
+    // Zoom chips over the viewfinder's lower edge.
+    front.fillStyle = 'rgba(40,40,44,0.6)'; roundRect(front, 150, bottom - 78, 304, 62, 31); front.fill();
+    front.font = `600 21px ${UI_FONT}`; front.textAlign = 'center';
+    [['0.7', 0], ['1×', 1], ['2', 0], ['3.2', 0], ['6.4', 0]].forEach(([s, sel], i) => {
+        const x = 182 + i * 60, y = bottom - 47;
+        if (sel) { front.fillStyle = 'rgba(0,0,0,0.5)'; disc(front, x, y, 27); front.fill(); }
+        front.fillStyle = sel ? '#f4ba40' : '#fff'; front.fillText(s, x, y + 8);
+    });
+    front.font = `500 22px ${UI_FONT}`;
+    front.fillStyle = '#fff'; front.fillText('200MP', 103, 1040); front.fillText('Video', 204, 1040); front.fillText('Portrait', 405, 1040); front.fillText('More', 506, 1040);
+    front.fillStyle = '#f4ba40'; front.fillText('Photo', 301, 1040);
+    front.strokeStyle = '#fff'; front.lineWidth = 5; disc(front, W / 2, 1147, 50); front.stroke();
+    front.fillStyle = '#fff'; disc(front, W / 2, 1147, 41); front.fill();
+    front.fillStyle = '#1d1d1f'; disc(front, 510, 1147, 40); front.fill();
+    front.strokeStyle = '#fff'; front.lineWidth = 3.5; front.beginPath(); front.arc(510, 1147, 15, 0.6, 5.2); front.stroke();
+    front.save(); roundRect(front, 61, 1113, 68, 68, 12); front.clip(); photo(front, 61, 1113, 68, 68, { zoom: 1.5 }); front.restore();
+    front.fillStyle = 'rgba(255,255,255,0.85)'; roundRect(front, W / 2 - 96, 1296, 192, 6, 3); front.fill();
+    // The camera's own rear-display button, and the app's beside it.
+    chip(58, 17, 37, '#fff', '#242424', (x, y, z) => { roundRect(front, x + z * 0.3, y + z * 0.22, z * 0.4, z * 0.56, z * 0.07); front.fill(); });
+    const size = pressed ? 34 : 37, bx = 131.5, by = 35.5;
+    front.globalAlpha = pressed ? 0.55 : 1;
+    chip(bx - size / 2, by - size / 2, size, on ? '#f4ba40' : '#fff', on ? 'rgba(244,186,64,0.6)' : '#242424', (x, y, z) => {
+        const lo = z * 0.26, hi = z * 0.74, arm = z * 0.14;
+        front.beginPath();
+        for (const [cx, dx] of [[lo, arm], [hi, -arm]]) for (const [cy, dy] of [[lo, arm], [hi, -arm]]) { front.moveTo(x + cx, y + cy + dy); front.lineTo(x + cx, y + cy); front.lineTo(x + cx + dx, y + cy); }
+        front.stroke();
+        roundRect(front, x + z * 0.4, y + z * 0.43, z * 0.2, z * 0.14, z * 0.03); front.fill();
+    });
+    front.globalAlpha = 1; front.lineCap = 'butt';
+    return { x: bx / W, y: by / H };
+}
+
+const drawPet = (t) => rear.drawImage(petFrames[Math.floor(t / 0.11) % PET_FRAMES], 0, 0);
+/** The whole front screen, fitted beside the lenses with black bars. */
+function rearMirrorFull() {
+    rear.fillStyle = '#000'; rear.fillRect(0, 0, REAR.pxW, REAR.pxH);
+    const h = REAR.pxH, w = h * FRONT.pxW / FRONT.pxH, x = CUTOUT_PX + (REAR.pxW - CUTOUT_PX - w) / 2;
+    rear.drawImage(frontCanvas, x, 0, w, h);
+}
+/**
+ * The viewfinder's band of the front screen, as the app lays it out by default (MirrorLayout.of,
+ * not filling): whole, as tall as the back, centred in what is clear of the lenses, black beside it.
+ */
+function rearViewfinder() {
+    rear.fillStyle = '#000'; rear.fillRect(0, 0, REAR.pxW, REAR.pxH);
+    const sy = BAND.top * FRONT.pxH, sh = (BAND.bottom - BAND.top) * FRONT.pxH;
+    const s = Math.min((REAR.pxW - CUTOUT_PX) / FRONT.pxW, REAR.pxH / sh), w = Math.round(FRONT.pxW * s), h = Math.round(sh * s);
+    rear.drawImage(frontCanvas, 0, sy, FRONT.pxW, sh, CUTOUT_PX + Math.floor((REAR.pxW - CUTOUT_PX - w) / 2), Math.floor((REAR.pxH - h) / 2), w, h);
+}
+/** The camera app opened on the back itself: the main cameras' selfie view. */
+function rearCamera() {
+    photo(rear, 0, 0, REAR.pxW, REAR.pxH, { at: [0.6, 0.6], zoom: 1.08 });
+    const W = REAR.pxW, H = REAR.pxH, x = W - 74;
+    const shade = rear.createLinearGradient(0, H - 130, 0, H);
+    shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.45)');
+    rear.fillStyle = shade; rear.fillRect(0, H - 130, W, 130);
+    rear.save(); disc(rear, x, 74, 44); rear.clip(); photo(rear, x - 44, 30, 88, 88, { zoom: 1.5 }); rear.restore();
+    rear.strokeStyle = '#fff'; rear.lineWidth = 4; disc(rear, x, 74, 44); rear.stroke();
+    rear.fillStyle = 'rgba(70,70,76,0.78)'; disc(rear, x, 190, 32); rear.fill(); disc(rear, x, 280, 32); rear.fill();
+    rear.fillStyle = '#fff'; rear.textAlign = 'center'; rear.font = `600 25px ${UI_FONT}`; rear.fillText('1×', x, 199);
+    rear.strokeStyle = '#fff'; rear.lineWidth = 3;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; rear.beginPath(); rear.moveTo(x + 8 * Math.cos(a), 280 + 8 * Math.sin(a)); rear.lineTo(x + 16 * Math.cos(a), 280 + 16 * Math.sin(a)); rear.stroke(); }
+    rear.lineWidth = 7; disc(rear, x - 4, 440, 62); rear.stroke();
+    rear.fillStyle = '#fff'; disc(rear, x - 4, 440, 49); rear.fill();
+    rear.font = `500 27px ${UI_FONT}`; rear.shadowColor = 'rgba(0,0,0,0.7)'; rear.shadowBlur = 8;
+    rear.fillStyle = '#fff'; rear.fillText('Video', 470, 562); rear.fillText('Portrait', 700, 562);
+    rear.fillStyle = '#ffd21a'; rear.fillText('Photo', 580, 562);
+    rear.shadowBlur = 0; rear.shadowColor = 'transparent';
+}
+/** What the camera app leaves on the back while it is open on the front. */
+function rearCameraIdle() {
+    rear.fillStyle = '#060607'; rear.fillRect(0, 0, REAR.pxW, REAR.pxH);
+    const x = 640, y = 298;
+    rear.strokeStyle = '#6a6a72'; rear.lineWidth = 8; roundRect(rear, x - 70, y - 46, 140, 100, 18); rear.stroke();
+    disc(rear, x, y + 4, 28); rear.stroke();
+    roundRect(rear, x - 26, y - 66, 52, 22, 6); rear.stroke();
+}
+
+// ---- painted details of the body ---------------------------------------------------------------
+const texOf = (canvas) => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
+/** A lens seen from the front: trim ring, stepped barrel, and the coated glass in the middle. */
+function lensFace(kind) {
+    const S = 512, R = S / 2, cv = canvasOf(S, S), c = cv.getContext('2d');
+    c.translate(R, R);
+    c.fillStyle = '#050506'; disc(c, 0, 0, R); c.fill();
+    const sheen = c.createLinearGradient(-R, -R, R, R);
+    sheen.addColorStop(0, '#3a3b41'); sheen.addColorStop(0.45, '#0b0b0d'); sheen.addColorStop(0.7, '#17181b'); sheen.addColorStop(1, '#34353a');
+    c.strokeStyle = sheen; c.lineWidth = R * 0.035; disc(c, 0, 0, R * 0.975); c.stroke();
+    const step = (r, fill, line) => { c.fillStyle = fill; disc(c, 0, 0, R * r); c.fill(); c.strokeStyle = line; c.lineWidth = R * 0.012; c.stroke(); };
+    const barrel = c.createRadialGradient(0, 0, R * 0.3, 0, 0, R * 0.7);
+    barrel.addColorStop(0, '#09090b'); barrel.addColorStop(1, '#17181c');
+    step(0.7, barrel, '#2b2c31');
+    step(0.58, '#0a0a0c', '#202125');
+    step(0.47, '#060607', '#1a1b1f');
+    if (kind === 'wide') {
+        const glass = c.createRadialGradient(-R * 0.07, -R * 0.08, 0, 0, 0, R * 0.36);
+        glass.addColorStop(0, '#2c46c8'); glass.addColorStop(0.35, '#131d6b'); glass.addColorStop(0.75, '#070a24'); glass.addColorStop(1, '#020206');
+        c.fillStyle = glass; disc(c, 0, 0, R * 0.36); c.fill();
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(130,150,255,0.6)'; c.lineWidth = R * 0.035; c.beginPath(); c.arc(0, 0, R * 0.26, 3.4, 4.9); c.stroke();
+        c.strokeStyle = 'rgba(200,120,255,0.45)'; c.lineWidth = R * 0.028; c.beginPath(); c.arc(0, 0, R * 0.19, 0.3, 1.7); c.stroke();
+        c.fillStyle = '#010102'; disc(c, 0, 0, R * 0.1); c.fill();
+        c.fillStyle = 'rgba(235,240,255,0.9)'; c.beginPath(); c.ellipse(-R * 0.1, -R * 0.13, R * 0.045, R * 0.03, -0.7, 0, 7); c.fill();
+    } else {
+        // The periscope: a prism seen through the round window, so the glass looks square.
+        c.save(); disc(c, 0, 0, R * 0.46); c.clip();
+        const prism = c.createLinearGradient(-R * 0.4, -R * 0.4, R * 0.4, R * 0.4);
+        prism.addColorStop(0, '#0a0c1e'); prism.addColorStop(0.4, '#1c2460'); prism.addColorStop(0.62, '#4a2f78'); prism.addColorStop(1, '#06060a');
+        c.rotate(-0.12);
+        c.fillStyle = prism; roundRect(c, -R * 0.33, -R * 0.33, R * 0.66, R * 0.66, R * 0.09); c.fill();
+        c.strokeStyle = 'rgba(150,160,255,0.35)'; c.lineWidth = R * 0.014; c.stroke();
+        const inner = c.createLinearGradient(-R * 0.2, -R * 0.2, R * 0.2, R * 0.25);
+        inner.addColorStop(0, '#05060f'); inner.addColorStop(0.5, 'rgba(255,196,130,0.55)'); inner.addColorStop(0.75, '#2a1d55'); inner.addColorStop(1, '#030308');
+        c.fillStyle = inner; roundRect(c, -R * 0.21, -R * 0.23, R * 0.42, R * 0.46, R * 0.05); c.fill();
+        c.fillStyle = '#020205'; roundRect(c, -R * 0.1, -R * 0.13, R * 0.2, R * 0.26, R * 0.03); c.fill();
+        c.restore();
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(150,165,255,0.5)'; c.lineWidth = R * 0.03; c.beginPath(); c.arc(0, 0, R * 0.4, 3.5, 4.7); c.stroke();
+        c.fillStyle = 'rgba(235,240,255,0.85)'; c.beginPath(); c.ellipse(-R * 0.14, -R * 0.16, R * 0.04, R * 0.026, -0.7, 0, 7); c.fill();
+    }
+    return texOf(cv);
+}
+function flashFace() {
+    const S = 128, R = S / 2, cv = canvasOf(S, S), c = cv.getContext('2d');
+    c.translate(R, R);
+    c.fillStyle = '#7d7e82'; disc(c, 0, 0, R); c.fill();
+    const g = c.createRadialGradient(-R * 0.2, -R * 0.25, 0, 0, 0, R * 0.86);
+    g.addColorStop(0, '#e9e5d8'); g.addColorStop(0.5, '#b9b4a6'); g.addColorStop(1, '#85827a');
+    c.fillStyle = g; disc(c, 0, 0, R * 0.86); c.fill();
+    c.strokeStyle = 'rgba(120,112,96,0.45)'; c.lineWidth = 1.5;
+    for (const r of [0.7, 0.54, 0.38]) { disc(c, 0, 0, R * r); c.stroke(); }
+    c.fillStyle = '#d9c06a'; disc(c, 0, 0, R * 0.2); c.fill();
+    return texOf(cv);
+}
+/** The galaxy-blue back: deep blue glass with a scatter of pale specks, the same every time. */
+function starryBack() {
+    const W = 1024, H = 2150, cv = canvasOf(W, H), c = cv.getContext('2d');
+    const g = c.createLinearGradient(0, 0, W * 0.4, H);
+    g.addColorStop(0, '#1b1e96'); g.addColorStop(0.5, '#161884'); g.addColorStop(1, '#101166');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    let seed = 18;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 1500; i++) {
+        const big = rnd() < 0.07, r = big ? 1.8 + rnd() * 1.6 : 0.6 + rnd() * 1.1;
+        c.fillStyle = `rgba(${200 + Math.floor(rnd() * 55)},${215 + Math.floor(rnd() * 40)},255,${big ? 0.95 : 0.35 + rnd() * 0.5})`;
+        disc(c, rnd() * W, rnd() * H, r); c.fill();
+    }
+    return texOf(cv);
+}
+/** Lettering printed on the back, as a transparent label [w] cm wide. */
+function lettering(lines, w, aspect, colour) {
+    const cv = canvasOf(512, Math.round(512 / aspect)), c = cv.getContext('2d');
+    for (const { text, font, spacing, x, y, align = 'left' } of lines) {
+        c.font = font; c.letterSpacing = spacing; c.textAlign = align; c.textBaseline = 'middle';
+        c.fillStyle = colour; c.fillText(text, x, y);
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / aspect), new THREE.MeshBasicMaterial({ map: texOf(cv), transparent: true, depthWrite: false }));
+    return m;
+}
+
+// ---- geometry ----------------------------------------------------------------------------------
+/** A rounded rectangle's outline, grown by [o], counter-clockwise from the right edge. */
+function outline(w, h, r, o = 0, n = 18) {
+    const W = w / 2 + o, H = h / 2 + o, R = Math.max(r + o, 0.001), pts = [];
+    [[W - R, H - R, 0], [-W + R, H - R, 1], [-W + R, -H + R, 2], [W - R, -H + R, 3]].forEach(([x, y, q]) => {
+        for (let i = 0; i <= n; i++) { const a = (q + i / n) * Math.PI / 2; pts.push(new THREE.Vector2(x + R * Math.cos(a), y + R * Math.sin(a))); }
+    });
+    return pts;
+}
+/** A skin over the outline at each [offset, z] of the profile, z rising. */
+function loft(w, h, r, profile) {
+    const rings = profile.map(([o]) => outline(w, h, r, o)), M = rings[0].length, pos = [], idx = [];
+    rings.forEach((ring, i) => ring.forEach((p) => pos.push(p.x, p.y, profile[i][1])));
+    for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < M; j++) {
+        const a = i * M + j, b = i * M + (j + 1) % M, c = a + M, d = b + M;
+        idx.push(a, b, d, a, d, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+}
+/** The outline filled, facing +z at [z], with u and v running 0..1 across its box. */
+function face(w, h, r, o, z) {
+    const g = new THREE.ShapeGeometry(new THREE.Shape(outline(w, h, r, o)));
+    const p = g.attributes.position, uv = g.attributes.uv, W = w + 2 * o, H = h + 2 * o;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / W + 0.5, p.getY(i) / H + 0.5);
+    g.translate(0, 0, z);
+    return g;
+}
+/** A quarter turn of profile from [o0, z0] to [o1, z1]; [zFirst] leaves along z, else along o. */
+function quarter(o0, z0, o1, z1, zFirst, n = 8) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+        const a = i / n * Math.PI / 2, s = Math.sin(a), c = 1 - Math.cos(a);
+        pts.push(zFirst ? [o0 + (o1 - o0) * c, z0 + (z1 - z0) * s] : [o0 + (o1 - o0) * s, z0 + (z1 - z0) * c]);
+    }
+    return pts;
+}
+
+// ---- the model ---------------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(720, 440, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene3 = new THREE.Scene();
+scene3.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
+scene3.environmentIntensity = 0.85;
+// Turned so that none of the room's light panels is mirrored straight back off a screen seen head on.
+scene3.environmentRotation.y = Number(new URLSearchParams(location.search).get('env') ?? -0.8);
+const camera = new THREE.PerspectiveCamera(30, 720 / 440, 4, 90);
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-7, 12, 16); scene3.add(key);
+const backKey = new THREE.DirectionalLight(0xffffff, 1.6); backKey.position.set(7, 12, -16); scene3.add(backKey);
+
+const frontTex = texOf(frontCanvas), rearTex = texOf(rearCanvas);
+rearTex.magFilter = THREE.NearestFilter;
+
+const MAT = {
+    frame: new THREE.MeshPhysicalMaterial({ color: 0x4850b4, metalness: 1, roughness: 0.16 }),
+    back: new THREE.MeshPhysicalMaterial({ map: starryBack(), metalness: 0.15, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.7 }),
+    plateau: new THREE.MeshPhysicalMaterial({ color: 0x262a9c, metalness: 0.9, roughness: 0.22 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x020203, metalness: 0, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.6 }),
+    trim: new THREE.MeshPhysicalMaterial({ color: 0x1b1c20, metalness: 0.95, roughness: 0.28, side: THREE.DoubleSide }),
+    // Black and additive: only what the glass reflects, laid over a lit screen.
+    shine: new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.05, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 0.3 }),
+};
+
+function makeFinger() {
+    const g = new THREE.Group();
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, toneMapped: false }));
+    const edge = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.75, depthTest: false, toneMapped: false }));
+    const ripple = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 48), new THREE.MeshBasicMaterial({ color: 0xff7a3d, transparent: true, opacity: 0, depthTest: false, toneMapped: false }));
+    g.add(pad, edge, ripple);
+    g.renderOrder = 10; pad.renderOrder = 10; edge.renderOrder = 11; ripple.renderOrder = 12;
+    g.userData = { pad, edge, ripple };
+    g.visible = false;
+    return g;
+}
+
+/** One lens of the plateau, standing on the display at the app's own centre and radius. */
+function makeLens(l, k) {
+    const g = new THREE.Group(), r = l.r * k, h = 0.07;
+    g.position.set((l.cx - REAR.pxW / 2) * k, (REAR.pxH / 2 - l.cy) * k, 0);
+    const wall = new THREE.Mesh(new THREE.LatheGeometry([[r - 0.05, h], [r - 0.02, h - 0.006], [r - 0.004, h - 0.022], [r, h - 0.045], [r, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 72), MAT.trim);
+    wall.rotation.x = Math.PI / 2;
+    const top = new THREE.Mesh(new THREE.CircleGeometry(r - 0.045, 72), new THREE.MeshPhysicalMaterial({ map: lensFace(l.kind), metalness: 0.2, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.3 }));
+    top.position.z = h;
+    g.add(wall, top);
+    return g;
+}
+
+function makePhone() {
+    const phone = new THREE.Group(), { w, h, d, r, edge } = BODY;
+    // The frame: flat sides, rounded over into the two faces.
+    phone.add(new THREE.Mesh(loft(w, h, r, [
+        ...quarter(-edge, -d / 2, 0, -d / 2 + edge, false), [0, -d / 2 + edge + 0.01], [0, d / 2 - edge - 0.01], ...quarter(0, d / 2 - edge, -edge, d / 2, true),
+    ]), MAT.frame));
+    for (const [x, y, len] of [[1, 3.26, 1.47], [1, 0.75, 0.84], [-1, 1.64, 0.94]]) {
+        const keyMesh = new THREE.Mesh(new RoundedBoxGeometry(0.09, len, 0.27, 4, 0.04), MAT.frame);
+        keyMesh.position.set(x * (w / 2 + 0.012), y, 0);
+        phone.add(keyMesh);
+    }
+
+    // Front: black glass to the frame, the screen inside a thin border, the selfie camera's hole.
+    phone.add(new THREE.Mesh(face(w, h, r, -edge, d / 2), MAT.glass));
+    const screenR = r - (w - FRONT.w) / 2;
+    const screen = new THREE.Mesh(face(FRONT.w, FRONT.h, screenR, 0, 0), new THREE.MeshBasicMaterial({ map: frontTex, toneMapped: false }));
+    screen.position.z = d / 2 + 0.003;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.13, 32), new THREE.MeshBasicMaterial({ color: 0x030304 }));
+    hole.position.set(0, FRONT.h / 2 - 0.52, 0.002);
+    const holeGlint = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), new THREE.MeshBasicMaterial({ color: 0x27305c }));
+    holeGlint.position.set(-0.03, FRONT.h / 2 - 0.5, 0.003);
+    const frontShine = new THREE.Mesh(face(FRONT.w, FRONT.h, screenR, 0, 0.004), MAT.shine);
+    const frontFinger = makeFinger(); frontFinger.position.z = 0.02;
+    screen.add(hole, holeGlint, frontShine, frontFinger);
+    phone.add(screen);
+
+    // Back, in its own frame: x to the viewer's right, z out of the back.
+    const back = new THREE.Group();
+    back.rotation.y = Math.PI;
+    const z0 = d / 2;
+    back.add(new THREE.Mesh(face(w, h, r, -edge, z0), MAT.back));
+    const plateau = new THREE.Group();
+    plateau.position.set(0, h / 2 - GLASS.inset - GLASS.h / 2, z0);
+    // The plateau: swept up out of the back, a narrow shoulder, then the black glass set into it.
+    plateau.add(new THREE.Mesh(loft(GLASS.w, GLASS.h, GLASS.r, [
+        [0.32, -0.01], ...quarter(0.3, 0, 0.1, 0.17, false, 10), ...quarter(0.1, 0.172, 0.06, 0.225, true), [-0.02, 0.225],
+    ]), MAT.plateau));
+    plateau.add(new THREE.Mesh(loft(GLASS.w, GLASS.h, GLASS.r, [[0, 0.2], [0, GLASS.z - 0.03], ...quarter(0, GLASS.z - 0.028, -0.03, GLASS.z, true, 5)]), MAT.glass));
+    plateau.add(new THREE.Mesh(face(GLASS.w, GLASS.h, GLASS.r, -0.03, GLASS.z), MAT.glass));
+    const k = REAR.w / REAR.pxW;
+    const display = new THREE.Mesh(face(REAR.w, REAR.h, CORNER_PX * k, 0, 0), new THREE.MeshBasicMaterial({ map: rearTex, toneMapped: false }));
+    display.position.z = GLASS.z + 0.003;
+    display.add(new THREE.Mesh(face(REAR.w, REAR.h, CORNER_PX * k, 0, 0.003), MAT.shine));
+    for (const l of LENSES) display.add(makeLens(l, k));
+    const rearFinger = makeFinger(); rearFinger.position.z = 0.16; display.add(rearFinger);
+    plateau.add(display);
+    back.add(plateau);
+
+    // Under the plateau: the third camera's black pill, the flash, the lettering; the logo lower down.
+    const below = h / 2 - GLASS.inset - GLASS.h - 0.755;
+    const pill = new THREE.Group();
+    pill.position.set(-2.18, below, z0);
+    pill.add(new THREE.Mesh(loft(1.39, 0.59, 0.295, [[0, -0.01], [0, 0.012], ...quarter(0, 0.014, -0.02, 0.03, true, 4)]), MAT.glass));
+    pill.add(new THREE.Mesh(face(1.39, 0.59, 0.295, -0.02, 0.03), MAT.glass));
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.105, 32), new THREE.MeshPhysicalMaterial({ color: 0x11152e, roughness: 0.15, clearcoat: 1 }));
+    eye.position.set(-0.36, 0, 0.032);
+    const eyeRing = new THREE.Mesh(new THREE.RingGeometry(0.105, 0.135, 32), new THREE.MeshBasicMaterial({ color: 0x1c1d21 }));
+    eyeRing.position.copy(eye.position);
+    const sensor = new THREE.Mesh(new THREE.CircleGeometry(0.045, 20), new THREE.MeshBasicMaterial({ color: 0x15161a }));
+    sensor.position.set(0.3, 0, 0.032);
+    pill.add(eye, eyeRing, sensor);
+    const flash = new THREE.Mesh(new THREE.CircleGeometry(0.25, 40), new THREE.MeshPhysicalMaterial({ map: flashFace(), metalness: 0.3, roughness: 0.5, envMapIntensity: 0.5 }));
+    flash.position.set(-1.05, below, z0 + 0.004);
+    const leica = lettering([
+        { text: 'LEICA', font: '500 58px "Helvetica Neue", Arial', spacing: '13px', x: 4, y: 66 },
+        { text: 'VARIO-SUMMILUX', font: '500 17px "Helvetica Neue", Arial', spacing: '1.5px', x: 268, y: 54 },
+        { text: '1:1.67-2.6/17-115 ASPH.', font: '500 17px "Helvetica Neue", Arial', spacing: '1px', x: 268, y: 78 },
+    ], 1.75, 4, 'rgba(236,240,255,0.95)');
+    leica.position.set(2.02, below, z0 + 0.003);
+    const logo = lettering([{ text: 'xiaomi', font: '600 104px "Helvetica Neue", Arial', spacing: '12px', x: 256, y: 66, align: 'center' }], 1.85, 4, 'rgba(120,128,190,0.9)');
+    logo.position.set(0, -5.47, z0 + 0.003);
+    back.add(pill, flash, leica, logo);
+    phone.add(back);
+
+    phone.userData = { frontFinger, rearFinger };
+    return phone;
+}
+const frontPhone = makePhone(), backPhone = makePhone();
+scene3.add(frontPhone, backPhone);
+
+/** Puts a finger at (u, v) of a screen (0..1 from its top-left), [press] 0..1 down, [ripple] 0..1 of a tap's ring. */
+function finger(f, size, u, v, { show = 1, press = 0, ripple = 0 } = {}) {
+    f.visible = show > 0.01;
+    f.position.x = (u - 0.5) * size.w; f.position.y = (0.5 - v) * size.h;
+    const s = 1 - 0.18 * press;
+    f.userData.pad.scale.setScalar(s); f.userData.edge.scale.setScalar(s);
+    f.userData.pad.material.opacity = 0.85 * show; f.userData.edge.material.opacity = 0.75 * show;
+    f.userData.ripple.material.opacity = ripple > 0 && ripple < 1 ? (1 - ripple) * 0.9 : 0;
+    f.userData.ripple.scale.setScalar(1 + ripple * 1.6);
+}
+const hideFingers = () => { for (const p of [frontPhone, backPhone]) { p.userData.frontFinger.visible = false; p.userData.rearFinger.visible = false; } };
+
+// ---- timing helpers ----------------------------------------------------------------------------
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const span = (t, a, b) => clamp((t - a) / (b - a));
+const ease = (x) => x * x * (3 - 2 * x);
+const lerp = (a, b, k) => a + (b - a) * k;
+/** 1 while t is in [a, b], fading over [fade] at both ends. */
+const during = (t, a, b, fade = 0.15) => Math.min(span(t, a - fade, a), 1 - span(t, b, b + fade));
+function fade(k, from, to) {
+    from();
+    if (k <= 0) return;
+    // Paint [to] on a scratch canvas through the same painters, then lay it over.
+    const tmp = canvasOf(REAR.pxW, REAR.pxH);
+    paintInto(tmp.getContext('2d'), to);
+    rear.save(); rear.globalAlpha = clamp(k); rear.drawImage(tmp, 0, 0); rear.restore();
+}
+function paintInto(ctx, painter) {
+    // The painters draw on `rear`; copy what they made, then put the rear back.
+    const keep = canvasOf(REAR.pxW, REAR.pxH); keep.getContext('2d').drawImage(rearCanvas, 0, 0);
+    painter();
+    ctx.drawImage(rearCanvas, 0, 0);
+    rear.globalAlpha = 1; rear.drawImage(keep, 0, 0);
+}
+
+const label = (id, text, xPx) => { const e = document.getElementById(id); e.textContent = text; e.style.left = xPx + 'px'; e.style.display = text ? '' : 'none'; };
+const caption = (text) => { document.querySelector('#caption span').textContent = text; };
+
+function twoPhones() {
+    frontPhone.visible = true; backPhone.visible = true;
+    frontPhone.position.set(-4.7, 0, 0); frontPhone.rotation.set(0, 0.32, 0);
+    backPhone.position.set(4.7, 0, 0); backPhone.rotation.set(0, Math.PI - 0.32, 0);
+    // Close enough to read the back's display; the phones' lower ends run out of the picture.
+    camera.position.set(0, 3.0, 27); camera.lookAt(0, 3.0, 0);
+    label('labelA', 'Front', 172); label('labelB', 'Back', 548);
+}
+function backOnly() {
+    frontPhone.visible = false; backPhone.visible = true;
+    backPhone.position.set(0, 0, 0); backPhone.rotation.set(0.05, Math.PI - 0.22, 0);
+    camera.position.set(0, 4.6, 24); camera.lookAt(0, 4.4, 0);
+    label('labelA', '', 0); label('labelB', 'Back', 360);
+}
+
+// ---- the three clips ---------------------------------------------------------------------------
+const CLIPS = {
+    // Swipe down from the top edge of the back: it mirrors the whole front screen. Swipe up: the pet again.
+    mirror: { seconds: 8.2, frame(t) {
+        twoPhones();
+        frontHome();
+        const on = span(t, 2.0, 2.4) - span(t, 6.0, 6.4);
+        fade(on, () => drawPet(t), rearMirrorFull);
+        const f = backPhone.userData.rearFinger;
+        if (t < 3) finger(f, REAR, 0.66, lerp(0.03, 0.5, ease(span(t, 1.1, 2.0))), { show: during(t, 0.9, 2.1), press: 1 });
+        else finger(f, REAR, 0.66, lerp(0.75, 0.3, ease(span(t, 5.2, 6.0))), { show: during(t, 5.0, 6.1), press: 1 });
+        caption(t < 4.4 ? 'Swipe down from the top edge of the back: it mirrors the front screen' : 'Swipe up: the pet is back');
+    } },
+    // Tap the camera on the shelf: the camera app opens on the back.
+    camera: { seconds: 7.0, frame(t) {
+        backOnly();
+        frontHome();
+        const on = span(t, 2.2, 2.6) - span(t, 5.6, 6.0);
+        fade(on, () => drawPet(t), rearCamera);
+        const f = backPhone.userData.rearFinger;
+        const u = CAMERA_ITEM.x / REAR.pxW, v = CAMERA_ITEM.y / REAR.pxH;
+        finger(f, REAR, lerp(0.8, u, ease(span(t, 0.8, 1.5))), lerp(0.75, v, ease(span(t, 0.8, 1.5))), { show: during(t, 0.7, 2.3), press: span(t, 1.5, 1.65) - span(t, 1.8, 1.95), ripple: span(t, 1.6, 2.2) });
+        caption(t < 5.4 ? 'Tap the camera on the shelf: the camera app opens on the back' : 'Back: the pet again');
+    } },
+    // The button over the camera app on the front: the back shows the viewfinder.
+    viewfinder: { seconds: 8.6, frame(t) {
+        twoPhones();
+        const lit = t >= 1.75 && t < 6.15;
+        const spot = frontCamera(lit, (t > 1.6 && t < 1.9) || (t > 6.0 && t < 6.3));
+        const on = span(t, 1.9, 2.3) - span(t, 6.3, 6.7);
+        fade(on, rearCameraIdle, rearViewfinder);
+        const f = frontPhone.userData.frontFinger;
+        const tap = t < 4 ? 1.6 : 6.0;
+        finger(f, FRONT, lerp(0.6, spot.x, ease(span(t, tap - 0.8, tap - 0.1))), lerp(0.3, spot.y, ease(span(t, tap - 0.8, tap - 0.1))), { show: during(t, tap - 0.9, tap + 0.55), press: span(t, tap - 0.1, tap + 0.05) - span(t, tap + 0.2, tap + 0.35), ripple: span(t, tap, tap + 0.6) });
+        caption(t < 4.6 ? 'Tap the button over the camera app: the back shows the viewfinder' : 'Tap it again: the mirror ends');
+    } },
+};
+
+window.clips = Object.fromEntries(Object.entries(CLIPS).map(([k, v]) => [k, v.seconds]));
+window.renderAt = (name, t) => {
+    hideFingers();
+    rear.globalAlpha = 1;
+    document.getElementById('caption').style.display = '';
+    CLIPS[name].frame(t);
+    frontTex.needsUpdate = true; rearTex.needsUpdate = true;
+    renderer.render(scene3, camera);
+};
+/** A still of one phone turned [yaw] about its upright axis, for checking the model against the product pictures. */
+window.turntable = (yaw, { pitch = 0, at = [0, 3.5, 0], distance = 26, pet = 0 } = {}) => {
+    hideFingers();
+    frontPhone.visible = false; backPhone.visible = true;
+    backPhone.position.set(0, 0, 0); backPhone.rotation.set(pitch, yaw, 0);
+    camera.position.set(at[0], at[1], distance); camera.lookAt(...at);
+    label('labelA', '', 0); label('labelB', '', 0); caption('');
+    document.getElementById('caption').style.display = 'none';
+    frontHome(); drawPet(pet);
+    frontTex.needsUpdate = true; rearTex.needsUpdate = true;
+    renderer.render(scene3, camera);
+};
+const load = (src) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error(src)); im.src = src; });
+window.ready = (async () => {
+    picture = await load('/photo.jpg');
+    await Promise.all(Array.from({ length: PET_FRAMES }, async (_, i) => { petFrames[i] = await load('/frames/' + String(i).padStart(3, '0') + '.png'); }));
+    return true;
+})();
+</script>

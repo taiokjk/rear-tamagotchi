@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- THROWAWAY: the no-Shizuku spike's probes (debug builds only). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <activity
+            android:name=".probe.ProbeActivity"
+            android:exported="true"
+            android:taskAffinity="${applicationId}.probe"
+            android:excludeFromRecents="true" />
+
+        <activity
+            android:name=".probe.ProbeRearActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.proberear"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/RearTheme">
+            <meta-data android:name="miui.rear.policy" android:value="1" />
+        </activity>
+
+        <receiver
+            android:name=".probe.ProbeReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

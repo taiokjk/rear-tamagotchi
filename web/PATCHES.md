@@ -38,6 +38,14 @@
 - `App.handlers.rear_sleep` is Settings > sleep (`AndroidPhone.sleep()`: dimmed, taps off until a double tap). It also runs when the pet is put to sleep (`App.handlers.sleep`, only if the pet actually falls asleep) and when the player starts a wait-or-end activity (job/outing, vacation, parents' house), not when a reload resumes one.
 - Those screens mark their tap handler with `App.handlers.inactivity_controls`; `is_inactivity_screen()` reads the mark. On them only, `sleep-tap.js` (before `phone-world.js`) turns a double tap into `rear_sleep`, swallowing the second tap.
 
+## Frame rate
+- `App.targetFps` is 30 (upstream 60). `App.onFrameUpdate` asks `App.frameInterval()` for the gap between frames; `idle-fps.js` sets it to 30 fps while a pointer is down and for 5 s after the last input, 12 fps otherwise (12, not 10, so a frame's deltaTime stays under the game's 100 ms clamp).
+- `App.onFrameUpdate` no longer requests an animation frame on every vsync: it sleeps on a timer until the next frame is due, then requests one. In the WebView every request ran the frame pipeline in the page and the app, 120 times a second.
+- `AudioChannel` (`Main.js`) suspends its `AudioContext` 2 s after the last sound ends and resumes it in `play()`; a running context cost about 10% of a core even with sound off.
+- The `gamepadconnected` listener is not registered when `window.AndroidPhone` exists (it started a polling thread).
+- Taps: the games read `App.mouse.isDown` once per drawn frame, and upstream cleared it on release, so at these frame gaps (33 ms, 83-100 ms idle) a quick tap was often never seen. `Tamaweb/src/TapLatch.js` keeps a press down until `App.onFrameUpdate` has finished one drawn frame (`App.tapLatch.endFrame()`); a press also calls `App.wakeFrame()`, which ends the idle sleep so the next frame comes at the active rate. The synthetic mouse events that follow a touch are ignored for 1 s, or the latch would count them as a second tap.
+- Measured on the phone 2026-12-16, pet window + web renderer, % of one core: 60 fps upstream loop about 157; 30 fps 114; now 47 idle, 95 while touched.
+
 ## Widened engine (wide game, phase 1)
 - Canvas is 162x96 art px (972x576 device px at scale 6, device x 2..974, y 10..586). Art x 0..50 is the scenery strip by the lenses (no pet, NPC, item or tap target); the play area is art x 51..161.
 - `Tamaweb/src/PlayArea.js` (`{X: 51, width: 111}`, UMD) is the single source of truth. `'NN%'` x-positions, pet/animal wander, spawn, NPC move-in/out, egg and grime resolve against it (`Drawer` flag `usePlayArea`).

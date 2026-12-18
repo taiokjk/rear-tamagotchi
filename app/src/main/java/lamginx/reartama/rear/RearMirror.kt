@@ -24,8 +24,9 @@ import java.util.concurrent.Executors
  * other activity of this app onto the rear, and no overlay window of a non-system app either
  * (WindowManagerServiceImpl.hasPermission refuses window types 2000 to 2999 on display 1).
  *
- * The capture is the shell service's: this hands it a Surface and it mirrors the main display
- * into it through a virtual display (IRearMirror), which exists only between [show] and [hide].
+ * The capture is the app's (Android's screen capture, which the user allows in a prompt on the
+ * front screen): this hands it a Surface and it mirrors the main display into it through a
+ * virtual display (IRearMirror), which draws here only between [show] and [hide].
  * The band of the picture that is shown is this view's to lay out ([MirrorLayout]). Nothing here
  * takes touches: the view under it swallows them, and the window reads its gestures off the top.
  *
@@ -64,11 +65,11 @@ class RearMirror(
     private val serviceDeath = IBinder.DeathRecipient {
         main.post {
             service = null
-            if (session != null) fail("the shell service died")
+            if (session != null) fail("the app's process died")
         }
     }
 
-    private val noBinder = Runnable { fail("no answer from the app about the shell service") }
+    private val noBinder = Runnable { fail("no answer from the app about the screen capture") }
 
     /** Shows [mode]'s band of the main display; a mirror already showing is replaced. */
     fun show(mode: MirrorMode, top: Float = 0f, bottom: Float = 1f, fill: Boolean = false) {
@@ -99,7 +100,7 @@ class RearMirror(
         main.removeCallbacks(noBinder)
         if (binder == null || !binder.pingBinder()) {
             val s = session
-            if (s != null && !s.started && service == null) fail("the app has no shell service (Shizuku is not running)")
+            if (s != null && !s.started && service == null) fail("no screen capture (not allowed, or the phone is locked)")
             return
         }
         if (service?.asBinder() !== binder) {
@@ -195,11 +196,10 @@ class RearMirror(
                 if (session !== s) return@post
                 when (ok) {
                     true -> Unit
-                    false -> fail("the shell service could not mirror the main display")
-                    // The binder was a dead one (the shell restarted): ask for the new one, once.
-                    null -> {
+                    // The capture this binder had is over (ended since, or never allowed): ask again, once.
+                    false, null -> {
                         service = null
-                        if (s.retried) fail("the shell service is not answering") else {
+                        if (s.retried) fail("the app could not mirror the main display") else {
                             s.retried = true
                             s.started = false
                             begin()
@@ -231,6 +231,7 @@ class RearMirror(
 
     private companion object {
         const val TAG = "ReartamaMirror"
-        const val BINDER_WAIT_MS = 8_000L
+        /** The answer may wait on the user reading the capture prompt. */
+        const val BINDER_WAIT_MS = 60_000L
     }
 }

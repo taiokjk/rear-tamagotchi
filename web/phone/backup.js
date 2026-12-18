@@ -4,8 +4,14 @@
     const LOCAL_KEYS = [
         'user_name', 'user_id', 'pet', 'records', 'ingame_events_history', 'missions',
         'furniture', 'plants', 'animals', 'play_time', 'last_time', 'settings',
+        // Goes with 'furniture': without it a restore reads as a save from the 96-wide world and the
+        // game shifts every piece right by 51 a second time (seen on the phone, 2026-12-17).
+        'furnitureWide',
+        // The room's light switch (room.js).
+        'rearLightOff',
     ];
     const INTERVAL_MS = 5 * 60 * 1000;
+    const FIRST_MS = 20 * 1000;
 
     function buildSnapshot(local, idb, now) {
         return { v: 1, local, idb, at: now };
@@ -66,6 +72,9 @@
 
     api.backupNow = backupNow;
     window.setInterval(backupNow, INTERVAL_MS);
+    // And once soon after the game has loaded, so a copy written by an older build (one without
+    // every key above) is replaced before it could ever be restored from.
+    window.setTimeout(backupNow, FIRST_MS);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') backupNow();
     });

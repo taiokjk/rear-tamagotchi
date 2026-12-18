@@ -36,7 +36,8 @@ import lamginx.reartama.service.TextEntry
  * never read: game state arrives by broadcast and `evaluateJavascript`.
  *
  * Runs in its own process (`:rear`), so it keeps its lifecycle when the app's process is
- * backgrounded; the shell service (RearUserService) places it and keeps it placed.
+ * backgrounded; the app's service places it and keeps it placed ([RearHost]), and it keeps its
+ * own display lit ([RearAwake]) and at the user's brightness.
  */
 class RearActivity : Activity() {
 
@@ -55,6 +56,11 @@ class RearActivity : Activity() {
     private var started = false
     private var rearLit = true
     private var running = true
+    private var awake: RearAwake? = null
+
+    /** When the scene's camera was last started from here, and whether that is what this window is behind now. */
+    private var cameraAskedAt = -CAMERA_TAKEOVER_MS
+    private var cameraOut = false
 
     /** The latest weather JSON from PetService; [phoneState] folds it into what the page is shown. */
     @Volatile
@@ -71,6 +77,10 @@ class RearActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 ACTION_FINISH -> finish()
+                ACTION_PING -> if (isOrderedBroadcast) {
+                    setResult(RESULT_OK, Report(display?.displayId ?: -1, started, cameraOut).encode(), null)
+                }
+                ACTION_BRIGHTNESS -> applyBrightness()
                 ACTION_UI_SCALE -> {
                     val ui = PetConfig.clampUiScale(intent.getFloatExtra(EXTRA_UI_SCALE, PetConfig.UI_SCALE_DEFAULT))
                     web?.push("setUiScale($ui)")
@@ -104,6 +114,7 @@ class RearActivity : Activity() {
                         mirror.hide()
                     }
                 ACTION_MIRROR_BINDER -> mirror.onBinder(intent.getBundleExtra(EXTRA_BINDER)?.getBinder(EXTRA_BINDER))
+                ACTION_MIRROR_STOPPED -> mirror.hide()
             }
         }
     }
@@ -149,8 +160,8 @@ class RearActivity : Activity() {
     /**
      * The scene's camera was tapped: this window starts the system camera on its own display.
      * It is on the rear and in front, so the start is an ordinary foreground one. The camera
-     * stacks on top of the window and closes by its own Back; the shell service's keep-alive
-     * leaves a camera in front of the window alone (FocusDump.cameraHoldsRear).
+     * stacks on top of the window and closes by its own Back; the app's watchdog leaves a
+     * camera in front of the window alone ([Report.cameraOut]).
      */
     private fun openCamera() {
         val displayId = display?.displayId ?: Panel.DISPLAY_ID
@@ -161,6 +172,7 @@ class RearActivity : Activity() {
                     .addFlags(CAMERA_FLAGS),
                 ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle(),
             )
+            cameraAskedAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "camera started from the window on display $displayId")
         } catch (e: Exception) {
             Log.w(TAG, "camera could not be started from the window: $e")
@@ -180,6 +192,7 @@ class RearActivity : Activity() {
             if (!lit) mirror.hide()
             // Lit again after going dark asleep: whatever woke it (a tap, a notification), the sleep is over.
             if (lit && sleeping) endSleep()
+            if (lit) awake?.activity()
             syncRunning()
         }
     }
@@ -195,6 +208,7 @@ class RearActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        awake?.activity()
         if (swallowGesture) {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowGesture = false
             return true
@@ -207,9 +221,9 @@ class RearActivity : Activity() {
     /**
      * The Settings menu's sleep. A veil dims the picture (never the backlight: a fixed brightness
      * override is brighter than a panel auto-brightness has turned right down), no touch reaches
-     * the game, and the app is told the window is asleep on purpose, so the shell service shortens
-     * HyperOS's rear timeout to [RearUserService.SLEEP_REAR_TIMEOUT_MS]: untouched, the display
-     * goes off by itself. A double tap ends it; so does the display lighting up again.
+     * the game, and the app is told the window is asleep on purpose. The window stops keeping
+     * the rear lit ([RearAwake]), so untouched, HyperOS's own timeout turns the display off.
+     * A double tap ends it; so does the display lighting up again.
      */
     private fun beginSleep() {
         if (sleeping) return
@@ -241,16 +255,12 @@ class RearActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         overridePendingTransition(0, 0)
-        // NO keep-screen-on: the rear follows HyperOS's own rear timeout (subscreen_display_time,
-        // which the shell service sets to the pet's five minutes), bright, then DIM for the last
-        // 30% (at most 18 s), then off. A touch on the rear resets it, as it does stock.
+        // NO keep-screen-on: HyperOS does not honour it on the rear. The rear follows HyperOS's
+        // own rear timeout (ten seconds stock), which RearAwake holds off for the pet's five
+        // minutes after the last touch; then it dims and goes off, as it does stock.
         //
-        // NO turn-screen-on, and that is a fix rather than an omission. This activity is
-        // necessarily created on the MAIN display before being moved to the rear when the
-        // keyguard aborts the direct start, so a turn-screen-on flag fires on display 0 and wakes
-        // the phone (measured: a relaunch took mWakefulness from Dozing to Awake). The rear is
-        // woken explicitly instead, by the shell service, with `input -d <display> keyevent
-        // WAKEUP`; that targets one display, the flag could not.
+        // NO turn-screen-on: a recovery must leave a dark rear dark. Somebody asking for the
+        // window lights the rear explicitly instead (RearHost.wake), and only the rear.
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         setShowWhenLocked(true)
         // The display is LIVE inside the reported cutout: render across its whole width.
@@ -278,20 +288,36 @@ class RearActivity : Activity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             },
         )
-        // Not exported: only the app (and this process) may take the window down. The shell
-        // service never broadcasts to it; the app sends ACTION_FINISH itself (ShizukuBridge.hide).
+        applyBrightness()
+        display?.let { d -> awake = RearAwake(this, d, wanted = { started && rearLit && !sleeping }) }
+        // Not exported: only the app (and this process) may take the window down (RearHost.hide).
         registerReceiver(
             receiver,
             IntentFilter().apply {
                 addAction(ACTION_FINISH); addAction(ACTION_WEATHER); addAction(ACTION_UI_SCALE)
+                addAction(ACTION_PING); addAction(ACTION_BRIGHTNESS)
                 addAction(ACTION_NOTIFICATION); addAction(ACTION_NOTIFICATION_REMOVED); addAction(ACTION_NOTIFICATIONS_ACTIVE)
                 addAction(ACTION_TEXT_RESULT)
-                addAction(ACTION_MIRROR_VIEWFINDER); addAction(ACTION_MIRROR_BINDER)
+                addAction(ACTION_MIRROR_VIEWFINDER); addAction(ACTION_MIRROR_BINDER); addAction(ACTION_MIRROR_STOPPED)
             },
             Context.RECEIVER_NOT_EXPORTED,
         )
         receiverRegistered = true
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, null)
+    }
+
+    /**
+     * The user's rear brightness, as this window's own: HyperOS's rear brightness settings are
+     * not an ordinary app's to write, a window's brightness is. Automatic leaves it to HyperOS.
+     */
+    private fun applyBrightness() {
+        val config = lamginx.reartama.data.ConfigStore.loadFromOtherProcess(this)
+        val level = config.rearBrightness
+        window.attributes = window.attributes.apply {
+            screenBrightness =
+                if (config.rearBrightnessAuto || level == null) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                else level.coerceIn(1, 255) / 255f
+        }
     }
 
     private fun installWeb(view: PetWebView) {
@@ -325,14 +351,20 @@ class RearActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        // Back in front after HyperOS's own rear screen had the sleeping rear: it is awake again,
+        // whatever woke it, and its display may never have read as off (RearHost.rearAwake).
+        if (sleeping) endSleep()
         phoneState.start()
         syncRunning()
+        awake?.activity()
+        awake?.start()
     }
 
     override fun onStop() {
         // Not showing, so not mirroring: the capture stops with the window.
         mirror.hide()
         started = false
+        awake?.stop()
         phoneState.stop()
         syncRunning()
         super.onStop()
@@ -462,6 +494,7 @@ class RearActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        cameraOut = false
         hideBars()
         armEvictionTimer()
     }
@@ -476,6 +509,8 @@ class RearActivity : Activity() {
     }
 
     override fun onPause() {
+        // Paused right after starting the camera: it is the camera in front, and it is left there.
+        cameraOut = SystemClock.elapsedRealtime() - cameraAskedAt < CAMERA_TAKEOVER_MS
         window.decorView.removeCallbacks(evictIfStranded)
         super.onPause()
     }
@@ -492,6 +527,15 @@ class RearActivity : Activity() {
 
         /** App to window: finish. Sent by the app's process, package-scoped. */
         const val ACTION_FINISH = "lamginx.reartama.FINISH"
+
+        /** App to window, ordered: are you there? Answered with a [Report] as the result data. */
+        const val ACTION_PING = "lamginx.reartama.PING"
+
+        /** Front app to window: the rear brightness setting changed, read it again. Package-scoped. */
+        const val ACTION_BRIGHTNESS = "lamginx.reartama.BRIGHTNESS"
+
+        /** The camera takes the display within this of being started, or it was not the camera. */
+        private const val CAMERA_TAKEOVER_MS = 3_000L
 
         /** Window to app: this window is on the wrong display and wants moving back (Task 3's service handles it). */
         const val ACTION_STRANDED = "lamginx.reartama.STRANDED"
@@ -574,17 +618,36 @@ class RearActivity : Activity() {
         const val ACTION_MIRROR_STATE = "lamginx.reartama.MIRROR_STATE"
         const val EXTRA_MIRROR_MODE = "mode"
 
-        /** Window to app: send the shell's mirror binder. */
+        /** Window to app: send the mirror's binder (the user is asked for the screen capture first, if need be). */
         const val ACTION_MIRROR_BINDER_ASK = "lamginx.reartama.MIRROR_BINDER_ASK"
 
-        /** App to window: the binder (an IRearMirror), in a Bundle under [EXTRA_BINDER]. Package-scoped. */
+        /** App to window: the binder (an IRearMirror), in a Bundle under [EXTRA_BINDER]; none when there is no capture. Package-scoped. */
         const val ACTION_MIRROR_BINDER = "lamginx.reartama.MIRROR_BINDER"
         const val EXTRA_BINDER = "binder"
+
+        /** App to window: the screen capture ended, so a mirror has nothing more to show. Package-scoped. */
+        const val ACTION_MIRROR_STOPPED = "lamginx.reartama.MIRROR_STOPPED"
 
         /** The payload placed with the start (`am start --es state <payload>`); opaque to the shell. */
         const val EXTRA_PAYLOAD = "state"
 
         const val STRAND_GRACE_MS = 4_000L
         const val ESCAPE_FLOOR_MS = 1_000L
+    }
+
+    /**
+     * The window's answer to [ACTION_PING]: the display it is on, whether it is started (showing),
+     * and whether what it is behind is the camera it opened itself.
+     */
+    data class Report(val displayId: Int, val started: Boolean, val cameraOut: Boolean) {
+        fun encode(): String = "$displayId,${if (started) 1 else 0},${if (cameraOut) 1 else 0}"
+
+        companion object {
+            fun parse(s: String?): Report? {
+                val p = s?.split(',') ?: return null
+                if (p.size != 3) return null
+                return Report(p[0].toIntOrNull() ?: return null, p[1] == "1", p[2] == "1")
+            }
+        }
     }
 }

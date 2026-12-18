@@ -37,8 +37,16 @@ object ButtonPlacement {
         settle(anchorRight + margin, anchorMiddleY - size / 2, size, screenW, screenH, bandTop, bandBottom)
 }
 
-/** When the camera's presence on the front is still worth asking the shell about. */
+/** Whether somebody is framing a picture on the front, and how long that is worth watching. */
 object CameraWatch {
+    /**
+     * A camera is open on an unlocked phone, or was a moment ago (a lens switch closes it).
+     * Locked, an open camera is the face unlock's. Whose camera it is, is [FrontWatch]'s to
+     * say, when the user lets it; otherwise the button goes up over anybody's.
+     */
+    fun inUse(camerasOpen: Int, sinceLastCloseMs: Long, locked: Boolean): Boolean =
+        !locked && (camerasOpen > 0 || sinceLastCloseMs < CLOSE_GRACE_MS)
+
     /** A camera reopens within this of closing when the mode or the lens is switched. */
     const val CLOSE_GRACE_MS = 3_000L
 

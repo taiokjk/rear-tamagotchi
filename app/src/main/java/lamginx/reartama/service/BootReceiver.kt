@@ -7,9 +7,8 @@ import android.util.Log
 
 /**
  * Restarts [PetService] after a reboot or an app update and does nothing else: placement stays in
- * the service, so there is one path that places the window. Shizuku itself does not survive a
- * reboot on a non-rooted phone, so the pet comes back once Shizuku is running again (the service
- * queues until its binder arrives).
+ * the service, so there is one path that places the window. A phone that boots locked gets the
+ * pet at its first unlock: HyperOS refuses a window on the rear while the keyguard is up.
  *
  * THE UPDATE TOO. An update kills the app's processes and Android does not bring a START_STICKY
  * service back after it, but it does restore the rear window (its task is still on the display).

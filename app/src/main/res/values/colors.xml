@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="setup_ground">#FBF7F1</color>
+    <color name="setup_accent">#746FD6</color>
+    <bool name="setup_light_bars">true</bool>
 </resources>

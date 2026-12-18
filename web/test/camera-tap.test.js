@@ -63,6 +63,28 @@ test('tapArea for every layout: no overlap, inside the play area, >= 24 game px'
     }
 });
 
+test('the light switch can be tapped in every layout: its area holds the whole switch and touches nothing else', () => {
+    const layouts = { default: WM.layoutFor('x/none.png') };
+    for (const f of Object.keys(WM.LAYOUTS)) layouts[f] = WM.layoutFor('bg/' + f);
+    const game = { x: WM.TAP_SAFE_X, y: 0, width: 162 - WM.TAP_SAFE_X, height: 96 };
+    for (const [name, L] of Object.entries(layouts)) {
+        if (!L.switch) continue;
+        const sw = boxOf(L, 'switch');
+        const others = Object.keys(WM.SIZES).filter((k) => k !== 'switch' && L[k]).map((k) => boxOf(L, k));
+        const a = T.tapArea(sw, others, game);
+        assert.ok(a.x <= sw.x && a.y <= sw.y && a.x + a.width >= sw.x + sw.width && a.y + a.height >= sw.y + sw.height, name + ' area does not hold the switch ' + JSON.stringify(a));
+        assert.ok(T.cameraHit({ x: sw.x + sw.width / 2, y: sw.y + sw.height / 2 }, a, false), name + ' the middle of the switch misses');
+        for (const o of others) assert.ok(!hits(a, o), name + ' overlaps ' + JSON.stringify(o));
+    }
+});
+
+test('home 02: the thermometer level with the switch trims its area sideways, not to a sliver', () => {
+    const sw = { x: 66, y: 29, width: 5, height: 7 };
+    const others = [{ x: 66, y: 2, width: 16, height: 26 }, { x: 70, y: 36, width: 22, height: 18 }, { x: 80, y: 29, width: 13, height: 7 }];
+    const a = T.tapArea(sw, others, { x: 64, y: 0, width: 98, height: 96 });
+    assert.deepStrictEqual(a, { x: 64, y: 28, width: 16, height: 8 });
+});
+
 const el = (o) => ({ tagName: 'DIV', classList: { contains: (c) => (o.classes || []).includes(c) }, hidden: o.hidden, rects: o.rects === undefined ? 1 : o.rects, getClientRects() { return { length: this.rects }; }, style: o.style || {} });
 const styleOf = (e) => e.style;
 

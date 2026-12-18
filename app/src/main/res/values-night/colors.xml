@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="setup_ground">#15131D</color>
+    <color name="setup_accent">#B3AEFA</color>
+    <bool name="setup_light_bars">false</bool>
+</resources>

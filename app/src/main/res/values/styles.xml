@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--
+      The setup screen: its pastel ground (ui/Pastel.kt) by day, with dark icons in the system's
+      bars; values-night has the dark one. SetupBase is the stock theme of the matching kind, so
+      the stock widgets (the text field's cursor, the sliders) are drawn for the right ground.
+    -->
+    <style name="SetupBase" parent="@android:style/Theme.Material.Light.NoActionBar" />
+    <style name="SetupTheme" parent="SetupBase">
+        <item name="android:windowBackground">@color/setup_ground</item>
+        <item name="android:statusBarColor">@color/setup_ground</item>
+        <item name="android:navigationBarColor">@color/setup_ground</item>
+        <item name="android:windowLightStatusBar">@bool/setup_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/setup_light_bars</item>
+        <item name="android:colorAccent">@color/setup_accent</item>
+    </style>
     <style name="TextEntryTheme" parent="@android:style/Theme.Material.Dialog">
         <item name="android:windowCloseOnTouchOutside">false</item>
     </style>

@@ -7,21 +7,18 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
-import rikka.shizuku.Shizuku
+import lamginx.reartama.service.FrontWatch
 
 /** What has to be true before the pet can live on the rear display, and whether it is. */
 object Setup {
 
-    enum class Row { SHIZUKU, XIAOMI_REAR, NOTIFICATION_ACCESS, OVERLAY, BATTERY, AUTOSTART }
+    enum class Row { OVERLAY, NOTIFICATION_ACCESS, USAGE_ACCESS, BATTERY, AUTOSTART }
 
-    private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
-    const val XIAOMI_REAR_APP = "com.xiaomi.subscreencenter"
     private val MAGIC_REAR_PACKAGES = listOf("dev.kb896.aiusage", "dev.kb896.aiusage.dev")
 
     /**
      * @param satisfied null when the state cannot be read: shown as advice, not as a box that
      *   can never tick
-     * @param needsShizuku tapping it asks Shizuku for something (permission, or the shell service)
      * @param open where a tap sends the user, or null when there is nowhere to send them
      */
     data class Step(
@@ -29,7 +26,6 @@ object Setup {
         val title: String,
         val why: String,
         val satisfied: Boolean?,
-        val needsShizuku: Boolean = false,
         val open: (() -> Intent)? = null,
     )
 
@@ -38,46 +34,21 @@ object Setup {
         runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
     }
 
-    fun xiaomiRearAppInstalled(pm: PackageManager): Boolean? {
-        @Suppress("DEPRECATION")
-        val onPhone = runCatching {
-            pm.getApplicationInfo(XIAOMI_REAR_APP, PackageManager.MATCH_UNINSTALLED_PACKAGES)
-        }.isSuccess
-        if (!onPhone) return null
-        @Suppress("DEPRECATION")
-        val info = runCatching { pm.getApplicationInfo(XIAOMI_REAR_APP, 0) }.getOrNull() ?: return false
-        return info.flags and android.content.pm.ApplicationInfo.FLAG_SUSPENDED == 0
-    }
-
-    private fun shizukuRunning(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-
-    private fun shizukuIntent(context: Context): Intent =
-        context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/"))
-
     fun notificationAccess(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
     fun steps(context: Context): List<Step> {
-        val pm = context.packageManager
-        val xiaomiInstalled = xiaomiRearAppInstalled(pm)
         return listOf(
             Step(
-                Row.SHIZUKU, "Shizuku running and allowed",
-                "The rear display refuses an ordinary app. Shizuku lends this one the privilege " +
-                    "to move a window there.",
-                satisfied = shizukuRunning() && runCatching {
-                    Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-                }.getOrDefault(false),
-                needsShizuku = true,
-                open = { shizukuIntent(context) },
-            ),
-            Step(
-                Row.XIAOMI_REAR, "Xiaomi's rear-screen app out of the way",
-                "HyperOS's own rear-screen app takes the display back from this one while it runs. " +
-                    "Tap to hide it (or to bring it back).",
-                satisfied = xiaomiInstalled?.not(),
-                needsShizuku = true,
+                Row.OVERLAY, "Display over other apps",
+                "Android lets an app in the background open a window only with this. Without it " +
+                    "the pet cannot come back by itself (after a restart, or when something " +
+                    "took the back), and the typing box cannot open on the front.",
+                satisfied = Settings.canDrawOverlays(context),
+                open = {
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                        .setData(Uri.fromParts("package", context.packageName, null))
+                },
             ),
             Step(
                 Row.NOTIFICATION_ACCESS, "Notification access",
@@ -86,12 +57,12 @@ object Setup {
                 open = { Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS") },
             ),
             Step(
-                Row.OVERLAY, "Display over other apps",
-                "For the small button over the camera app that puts its viewfinder on the back. " +
-                    "Tap to allow it (through Shizuku when it is running, otherwise in Settings).",
-                satisfied = Settings.canDrawOverlays(context),
+                Row.USAGE_ACCESS, "Usage access (optional)",
+                "Tells the app when the camera app is in front, so the viewfinder button shows " +
+                    "only there. Without it the button shows over any app using a camera.",
+                satisfied = FrontWatch.allowed(context),
                 open = {
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                         .setData(Uri.fromParts("package", context.packageName, null))
                 },
             ),
