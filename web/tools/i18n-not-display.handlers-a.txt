@@ -1,0 +1,7 @@
+# Not shown to the player: app/handlers.js lines 1-2400.
+left red
+red circle
+primary solid
+option on
+option off
+save code copied

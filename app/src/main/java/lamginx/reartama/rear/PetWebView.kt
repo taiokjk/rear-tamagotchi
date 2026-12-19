@@ -76,6 +76,15 @@ class PetWebView(
         }
     }
 
+    /** Loads the page afresh (a new language): pushes are held again until it has loaded. */
+    fun reloadPage() {
+        // The game saves on a timer; save now so the reload loses nothing.
+        evaluateJavascript("try { App.save(true); } catch (e) {}") {
+            loaded = false
+            reload()
+        }
+    }
+
     private val client = object : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url.toString()

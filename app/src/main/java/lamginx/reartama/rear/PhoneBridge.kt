@@ -11,6 +11,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebStorage
 import java.io.File
 import lamginx.reartama.BuildConfig
+import lamginx.reartama.data.AppLanguage
 import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.PetConfig
 import lamginx.reartama.service.TextEntry
@@ -34,6 +35,10 @@ class PhoneBridge(
     /** The menu size chosen on the front screen; boot.js reads it before the game lays out. */
     @JavascriptInterface
     fun uiScale(): Float = PetConfig.clampUiScale(ConfigStore.loadFromOtherProcess(context).rearUiScale)
+
+    /** "vi" or "en": the language the page's i18n.js puts the game in, read once as the page loads. */
+    @JavascriptInterface
+    fun language(): String = AppLanguage.effective(context).tag
 
     @JavascriptInterface
     fun openCamera() {

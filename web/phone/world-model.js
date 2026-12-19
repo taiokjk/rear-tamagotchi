@@ -58,8 +58,12 @@
     /** The battery line: percent text, or "--" while unknown. */
     const batteryText = (pct) => (isNum(pct) && pct >= 0 && pct <= 100 ? (pct === 100 ? '100' : pct + '%') : '--');
 
-    function calendarText(date) {
-        return { day: String(date.getDate()), month: MONTHS[date.getMonth()], weekday: WEEKDAYS[date.getDay()] };
+    /** The wall calendar's three lines. Vietnamese: "TH3" is tháng 3 (T10-T12 to fit), "T2" thứ hai, "CN" chủ nhật. */
+    function calendarText(date, lang) {
+        const m = date.getMonth();
+        const d = date.getDay();
+        if (lang === 'vi') return { day: String(date.getDate()), month: (m < 9 ? 'TH' : 'T') + (m + 1), weekday: d === 0 ? 'CN' : 'T' + (d + 1) };
+        return { day: String(date.getDate()), month: MONTHS[m], weekday: WEEKDAYS[d] };
     }
 
     /** -10 C is an empty tube, 40 C a full one. */

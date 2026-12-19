@@ -7,6 +7,8 @@
     // App and Object2d are top-level consts in Tamaweb's classic scripts: globals, but not on window.
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.NoticeMachine || !window.PhoneWorld || !PhoneWorld.onNoticesChange) return;
     const { createNotices, carouselSlots, relativeTime, walkStatus } = window.NoticeMachine;
+    // The letter's own words follow the app's language (i18n.js); what a notification says never does.
+    const tr = (text) => (window.PhoneWorld && typeof PhoneWorld.t === 'function' ? PhoneWorld.t(text) : text);
 
     const TICK_MS = 250;
     const ENVELOPE = { w: 22, h: 16, x: Math.round(window.PlayArea ? window.PlayArea.centreX(22) - 0.5 : 95), y: 30 };
@@ -423,7 +425,7 @@
         head.appendChild(ic);
         const meta = el('div', 'notice-head-meta');
         meta.appendChild(el('div', 'notice-app', n.app || n.pkg));
-        const when = el('div', 'notice-when', relativeTime(n.postedAt, Date.now()));
+        const when = el('div', 'notice-when', tr(relativeTime(n.postedAt, Date.now())));
         when.dataset.posted = String(n.postedAt);
         meta.appendChild(when);
         head.appendChild(meta);
@@ -432,8 +434,8 @@
             const prev = el('button', 'notice-btn notice-nav-btn', '\u2039');
             const next = el('button', 'notice-btn notice-nav-btn', '\u203A');
             prev.type = next.type = 'button';
-            prev.setAttribute('aria-label', 'Previous');
-            next.setAttribute('aria-label', 'Next');
+            prev.setAttribute('aria-label', tr('Previous'));
+            next.setAttribute('aria-label', tr('Next'));
             prev.disabled = letter.index === 0;
             next.disabled = letter.index === list.length - 1;
             prev.addEventListener('click', () => { letter.index--; renderLetter(); });
@@ -458,9 +460,9 @@
         if (body.childNodes.length) root.appendChild(body);
 
         const actions = el('div', 'notice-actions');
-        const open = el('button', 'notice-btn', 'Open on phone');
-        const dismiss = el('button', 'notice-btn', 'Dismiss');
-        const close = el('button', 'notice-btn', 'Close');
+        const open = el('button', 'notice-btn', tr('Open on phone'));
+        const dismiss = el('button', 'notice-btn', tr('Dismiss'));
+        const close = el('button', 'notice-btn', tr('Close'));
         open.type = dismiss.type = close.type = 'button';
         open.addEventListener('click', () => { PhoneWorld.openNotice(n.key); closeLetter(); });
         dismiss.addEventListener('click', () => {
@@ -556,7 +558,7 @@
             if (letterEl) {
                 const t = letterEl.querySelector('.notice-when');
                 if (t) {
-                    const s = relativeTime(Number(t.dataset.posted), Date.now());
+                    const s = tr(relativeTime(Number(t.dataset.posted), Date.now()));
                     if (t.textContent !== s) t.textContent = s;
                 }
             }

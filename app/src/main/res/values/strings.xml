@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Everything the app says on the front screen. Vietnamese is in values-vi; the two files hold the
+  same names (StringsTest). The app's name is a brand and is the manifest's appLabel, not here.
+-->
+<resources>
+    <string name="header_title" translatable="false">Rear Tamagotchi</string>
+    <string name="header_subtitle">A pet for the display on the back</string>
+
+    <!-- Which of the two files Android picked: "en" here, "vi" in values-vi (AppLanguage.effective). -->
+    <string name="language_tag">en</string>
+    <string name="language_title">Language</string>
+    <string name="language_note">For this screen and for the game on the back.</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_vietnamese" translatable="false">Tiếng Việt</string>
+
+    <string name="status_title">Your pet</string>
+    <string name="status_on">\u25CF  On the back</string>
+    <string name="status_off">\u25CB  Off the back</string>
+    <string name="status_on_note">The pet lives on the rear display and comes back by itself after a restart.</string>
+    <string name="status_off_note">The pet is off the back and stays off until you show it again.</string>
+    <string name="status_show">Show on back</string>
+    <string name="status_remove">Remove from back</string>
+    <string name="toast_removed">The pet is off the back.</string>
+    <string name="preview_off">Off the back</string>
+
+    <string name="magic_rear_warning">Magic Rear is installed. It uses the same rear display, so turn it off or uninstall it before running the pet.</string>
+
+    <string name="setup_title">Setup</string>
+    <string name="setup_ready_count">%1$d of %2$d ready</string>
+    <string name="setup_overlay_title">Display over other apps</string>
+    <string name="setup_overlay_why">Android lets an app in the background open a window only with this. Without it the pet cannot come back by itself (after a restart, or when something took the back), and the typing box cannot open on the front.</string>
+    <string name="setup_notifications_title">Notification access</string>
+    <string name="setup_notifications_why">Lets the pet carry notifications into its world.</string>
+    <string name="setup_usage_title">Usage access (optional)</string>
+    <string name="setup_usage_why">Tells the app when the camera app is in front, so the viewfinder button shows only there. Without it the button shows over any app using a camera.</string>
+    <string name="setup_battery_title">No battery restrictions</string>
+    <string name="setup_battery_why">Restricted, the service is stopped and the pet freezes.</string>
+    <string name="setup_autostart_title">Autostart</string>
+    <string name="setup_autostart_why">HyperOS will not let this app start itself after a reboot otherwise. HyperOS does not say whether it is on, so this row never ticks.</string>
+    <string name="toast_cannot_open">Nothing on this phone can open that.</string>
+
+    <string name="weather_title">Weather</string>
+    <string name="weather_city">City</string>
+    <string name="weather_city_hint">Leave empty to use this phone\'s location</string>
+    <string name="weather_temperature">Temperature</string>
+    <string name="weather_sample_note">In the room it reads like this</string>
+
+    <string name="back_title">Back display</string>
+    <string name="back_preview">Preview of the back</string>
+    <string name="back_auto">Auto</string>
+    <string name="back_brightness">Brightness</string>
+    <string name="back_menu_size">Menu size</string>
+    <string name="back_menu_size_note">How big menus and popups are on the back. The room and pet keep their size.</string>
+
+    <string name="viewfinder_title">Camera viewfinder</string>
+    <string name="viewfinder_note">A button over the camera app shows this part of the front screen on the back: from the top edge to the bottom edge below, as shares of the screen\'s height. Swiping down from the top edge of the back shows the whole front screen instead.</string>
+    <string name="viewfinder_front">Front</string>
+    <string name="viewfinder_back">Back</string>
+    <string name="viewfinder_top">Top edge</string>
+    <string name="viewfinder_bottom">Bottom edge</string>
+    <string name="viewfinder_fill">Fill the back</string>
+    <string name="viewfinder_fill_note">Crops the picture instead of fitting it whole.</string>
+    <string name="viewfinder_reset">Reset viewfinder area</string>
+    <string name="viewfinder_button_description">Show the viewfinder on the rear display</string>
+
+    <string name="text_entry_cancel">Cancel</string>
+    <string name="text_entry_done">Done</string>
+    <string name="text_entry_title">Type here</string>
+
+    <string name="keep_alive_channel">Keep-alive (hidden)</string>
+</resources>

@@ -158,7 +158,7 @@ class RearPreview(context: Context, private val frame: Int) : View(context) {
                 c.drawColor(0xFF050507.toInt())
                 paint.color = 0xFF5D5E68.toInt(); paint.textSize = 64f; paint.textAlign = Paint.Align.CENTER
                 paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                c.drawText("Off the back", (PreviewSpace.REAR_CUTOUT + w) / 2, h / 2 + 22f, paint)
+                c.drawText(context.getString(R.string.preview_off), (PreviewSpace.REAR_CUTOUT + w) / 2, h / 2 + 22f, paint)
             }
             band != null -> drawMirror(c, band)
             else -> {

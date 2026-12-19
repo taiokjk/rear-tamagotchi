@@ -3751,7 +3751,9 @@ const App = {
                         backSoundClassNames.some((n) =>
                             e.target.classList.contains(n),
                         ) ||
-                        e.target.textContent.toLowerCase() === "back"
+                        e.target.textContent.toLowerCase() === "back" ||
+                        // translated by web/phone/i18n.js: the English it replaced
+                        e.target.dataset?.i18nSource === "back"
                     )
                         this.playSound(
                             `resources/sounds/ui_click_02.ogg`,

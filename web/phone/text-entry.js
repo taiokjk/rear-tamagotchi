@@ -4,6 +4,8 @@
 (() => {
     const MAX_PROMPT = 120;
     const HINT = 'Type on the front screen';
+    // In the app's language once i18n.js has its dictionary (PhoneWorld.t); English until then and in tests.
+    const hint = () => (typeof PhoneWorld !== 'undefined' && typeof PhoneWorld.t === 'function' ? PhoneWorld.t(HINT) : HINT);
     const NON_TEXT_TYPES = ['file', 'color', 'checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'image', 'hidden'];
 
     function isTextField(el) {
@@ -66,7 +68,10 @@
         return label ? label.innerHTML : '';
     }
 
-    function createController({ send, cancel }) {
+    // defer: runs the sending a moment later. The game adds a prompt and focuses its field in one
+    // go, and i18n.js translates the prompt just after that (its observer); the request must read
+    // the prompt once that is done, or the front screen would show it in English.
+    function createController({ send, cancel, defer = (fn) => fn() }) {
         let seq = 0;
         let current = null;
         return {
@@ -75,10 +80,14 @@
                 // Our own blur and the game's refocus can fire focusin again while the box is still up.
                 if (current && current.field === field) return;
                 const id = 't' + Date.now().toString(36) + '-' + (++seq);
-                const req = buildRequest(id, field, promptHtmlOf(field));
+                const req = buildRequest(id, field, '');
                 current = { id, field };
-                send(req);
-                try { field.placeholder = HINT; } catch (e) { /* read-only placeholder is harmless */ }
+                defer(() => {
+                    if (!current || current.id !== id) return;
+                    req.prompt = promptText(promptHtmlOf(field));
+                    send(req);
+                });
+                try { field.placeholder = hint(); } catch (e) { /* read-only placeholder is harmless */ }
                 // Without this the WebView tries to raise a keyboard on the rear.
                 if (field.blur) field.blur();
             },
@@ -108,6 +117,7 @@
         const controller = createController({
             send: (r) => { const b = bridge(); if (b && b.requestText) b.requestText(JSON.stringify(r)); },
             cancel: (id) => { const b = bridge(); if (b && b.cancelText) b.cancelText(id); },
+            defer: (fn) => (typeof queueMicrotask === 'function' ? queueMicrotask(fn) : setTimeout(fn, 0)),
         });
         document.addEventListener('focusin', (e) => controller.focusin(e.target), true);
         if (typeof MutationObserver === 'function') {

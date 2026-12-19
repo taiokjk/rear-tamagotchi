@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vietnamese for values/strings.xml: the same names, in the same order. -->
+<resources>
+    <string name="header_subtitle">Thú cưng cho màn hình mặt lưng</string>
+
+    <string name="language_tag">vi</string>
+    <string name="language_title">Ngôn ngữ</string>
+    <string name="language_note">Dùng cho màn hình này và trò chơi ở mặt lưng.</string>
+
+    <string name="status_title">Thú cưng của bạn</string>
+    <string name="status_on">\u25CF  Đang ở mặt lưng</string>
+    <string name="status_off">\u25CB  Không ở mặt lưng</string>
+    <string name="status_on_note">Thú cưng sống trên màn hình mặt lưng và tự quay lại sau khi máy khởi động lại.</string>
+    <string name="status_off_note">Thú cưng đã rời mặt lưng và sẽ không quay lại cho đến khi bạn cho hiện lại.</string>
+    <string name="status_show">Hiện ở mặt lưng</string>
+    <string name="status_remove">Gỡ khỏi mặt lưng</string>
+    <string name="toast_removed">Thú cưng đã rời mặt lưng.</string>
+    <string name="preview_off">Không ở mặt lưng</string>
+
+    <string name="magic_rear_warning">Máy đang cài Magic Rear. Ứng dụng đó dùng chung màn hình mặt lưng, nên hãy tắt hoặc gỡ nó trước khi chạy thú cưng.</string>
+
+    <string name="setup_title">Thiết lập</string>
+    <string name="setup_ready_count">Đã xong %1$d/%2$d</string>
+    <string name="setup_overlay_title">Hiển thị trên các ứng dụng khác</string>
+    <string name="setup_overlay_why">Android chỉ cho ứng dụng chạy nền mở cửa sổ khi có quyền này. Thiếu nó, thú cưng không thể tự quay lại (sau khi khởi động lại, hoặc khi thứ khác chiếm mặt lưng), và ô nhập chữ không mở được ở mặt trước.</string>
+    <string name="setup_notifications_title">Quyền truy cập thông báo</string>
+    <string name="setup_notifications_why">Để thú cưng mang thông báo vào thế giới của nó.</string>
+    <string name="setup_usage_title">Truy cập dữ liệu sử dụng (tùy chọn)</string>
+    <string name="setup_usage_why">Cho ứng dụng biết khi nào ứng dụng máy ảnh đang mở, để nút khung ngắm chỉ hiện ở đó. Thiếu quyền này, nút sẽ hiện trên mọi ứng dụng đang dùng máy ảnh.</string>
+    <string name="setup_battery_title">Không hạn chế pin</string>
+    <string name="setup_battery_why">Nếu bị hạn chế, dịch vụ sẽ bị dừng và thú cưng đứng im.</string>
+    <string name="setup_autostart_title">Tự khởi động</string>
+    <string name="setup_autostart_why">Thiếu quyền này, HyperOS không cho ứng dụng tự chạy sau khi khởi động lại. HyperOS không cho biết quyền đã bật hay chưa, nên dòng này không bao giờ được đánh dấu.</string>
+    <string name="toast_cannot_open">Không có ứng dụng nào trên máy mở được mục này.</string>
+
+    <string name="weather_title">Thời tiết</string>
+    <string name="weather_city">Thành phố</string>
+    <string name="weather_city_hint">Để trống để dùng vị trí của máy</string>
+    <string name="weather_temperature">Nhiệt độ</string>
+    <string name="weather_sample_note">Trong phòng sẽ hiện như thế này</string>
+
+    <string name="back_title">Màn hình mặt lưng</string>
+    <string name="back_preview">Xem trước mặt lưng</string>
+    <string name="back_auto">Tự động</string>
+    <string name="back_brightness">Độ sáng</string>
+    <string name="back_menu_size">Cỡ menu</string>
+    <string name="back_menu_size_note">Độ lớn của menu và hộp thoại ở mặt lưng. Căn phòng và thú cưng giữ nguyên kích thước.</string>
+
+    <string name="viewfinder_title">Khung ngắm máy ảnh</string>
+    <string name="viewfinder_note">Một nút nổi trên ứng dụng máy ảnh sẽ chiếu phần này của màn hình trước lên mặt lưng: từ mép trên đến mép dưới chỉnh ở dưới đây, tính theo tỉ lệ chiều cao màn hình. Vuốt xuống từ mép trên của mặt lưng để hiện toàn bộ màn hình trước.</string>
+    <string name="viewfinder_front">Mặt trước</string>
+    <string name="viewfinder_back">Mặt lưng</string>
+    <string name="viewfinder_top">Mép trên</string>
+    <string name="viewfinder_bottom">Mép dưới</string>
+    <string name="viewfinder_fill">Lấp đầy mặt lưng</string>
+    <string name="viewfinder_fill_note">Cắt bớt hình thay vì thu nhỏ cho vừa.</string>
+    <string name="viewfinder_reset">Đặt lại vùng khung ngắm</string>
+    <string name="viewfinder_button_description">Hiện khung ngắm trên màn hình mặt lưng</string>
+
+    <string name="text_entry_cancel">Hủy</string>
+    <string name="text_entry_done">Xong</string>
+    <string name="text_entry_title">Nhập ở đây</string>
+
+    <string name="keep_alive_channel">Giữ chạy nền (ẩn)</string>
+</resources>

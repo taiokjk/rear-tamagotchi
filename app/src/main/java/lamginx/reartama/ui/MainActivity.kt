@@ -25,6 +25,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Toast
 import lamginx.reartama.R
+import lamginx.reartama.data.AppLanguage
 import lamginx.reartama.data.ConfigStore
 import lamginx.reartama.data.PetConfig
 import lamginx.reartama.data.TemperatureUnit
@@ -124,17 +125,14 @@ class MainActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         content.addView(header())
+        content.addView(languageCard())
         content.addView(statusCard())
 
         if (Setup.magicRearInstalled(packageManager)) {
             content.addView(
                 ui.card(ui.lemon).apply {
                     addView(
-                        ui.text(
-                            "Magic Rear is installed. It uses the same rear display, so turn it off " +
-                                "or uninstall it before running the pet.",
-                            14f, colour = ui.warn,
-                        ),
+                        ui.text(getString(R.string.magic_rear_warning), 14f, colour = ui.warn),
                     )
                 },
             )
@@ -151,8 +149,8 @@ class MainActivity : Activity() {
     private fun header(): View = ui.row(
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(ui.text("Rear Tamagotchi", 28f, bold = true))
-            addView(ui.text("A pet for the display on the back", 14.5f, colour = ui.inkSoft))
+            addView(ui.text(getString(R.string.header_title), 28f, bold = true))
+            addView(ui.text(getString(R.string.header_subtitle), 14.5f, colour = ui.inkSoft))
         },
         ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher_round)
@@ -164,23 +162,43 @@ class MainActivity : Activity() {
         },
     ).apply { setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(6)) }
 
+    /**
+     * English or Vietnamese, for this screen and for the game on the back. The one in effect is
+     * shown chosen: with no choice made yet that is the phone's own language. Choosing makes
+     * Android recreate this activity in the new language.
+     */
+    private fun languageCard(): View = ui.card(ui.surface, getString(R.string.language_title)).apply {
+        background = ui.rounded(ui.surface, 26, ui.edge)
+        addView(
+            ui.row(
+                ui.note(getString(R.string.language_note)),
+                ui.segments(
+                    listOf(
+                        AppLanguage.EN to getString(R.string.language_english),
+                        AppLanguage.VI to getString(R.string.language_vietnamese),
+                    ),
+                    AppLanguage.effective(context),
+                ) { chosen -> if (chosen != AppLanguage.effective(context)) AppLanguage.apply(context, chosen) },
+            ).apply { setPadding(0, ui.dp(6), 0, 0) },
+        )
+    }
+
     /** Whether the pet is on the back, and the two buttons that put it there and take it off. */
     private fun statusCard(): View {
         val on = config.showOnBack
         val state =
-            if (on) ui.pill("\u25CF  On the back", ui.goodSoft, ui.good)
-            else ui.pill("\u25CB  Off the back", ui.surface, ui.inkSoft)
-        return ui.card(ui.lavender, "Your pet", state).apply {
+            if (on) ui.pill(getString(R.string.status_on), ui.goodSoft, ui.good)
+            else ui.pill(getString(R.string.status_off), ui.surface, ui.inkSoft)
+        return ui.card(ui.lavender, getString(R.string.status_title), state).apply {
             addView(
                 ui.text(
-                    if (on) "The pet lives on the rear display and comes back by itself after a restart."
-                    else "The pet is off the back and stays off until you show it again.",
+                    getString(if (on) R.string.status_on_note else R.string.status_off_note),
                     14f, colour = ui.inkSoft,
                 ),
             )
             addView(RearPreview(context, ui.frame).apply { off = !on }, previewParams())
-            val show = ui.button("Show on back", filled = true) { showOnBack() }.also { ui.enable(it, host.ready) }
-            val remove = ui.button("Remove from back", filled = false) { removeFromBack() }
+            val show = ui.button(getString(R.string.status_show), filled = true) { showOnBack() }.also { ui.enable(it, host.ready) }
+            val remove = ui.button(getString(R.string.status_remove), filled = false) { removeFromBack() }
             addView(
                 LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -196,18 +214,18 @@ class MainActivity : Activity() {
         val counted = steps.filter { it.satisfied != null }
         val done = counted.count { it.satisfied == true }
         val all = done == counted.size
-        val count = ui.pill("$done of ${counted.size} ready", if (all) ui.goodSoft else ui.warnSoft, if (all) ui.good else ui.warn)
-        return ui.card(ui.surface, "Setup", count).apply {
+        val count = ui.pill(getString(R.string.setup_ready_count, done, counted.size), if (all) ui.goodSoft else ui.warnSoft, if (all) ui.good else ui.warn)
+        return ui.card(ui.surface, getString(R.string.setup_title), count).apply {
             background = ui.rounded(ui.surface, 26, ui.edge)
             steps.forEach { addView(stepRow(it)) }
         }
     }
 
-    private fun weatherCard(): View = ui.card(ui.sky, "Weather").apply {
-        addView(ui.text("City", 15f, bold = true).apply { setPadding(0, ui.dp(6), 0, ui.dp(8)) })
+    private fun weatherCard(): View = ui.card(ui.sky, getString(R.string.weather_title)).apply {
+        addView(ui.text(getString(R.string.weather_city), 15f, bold = true).apply { setPadding(0, ui.dp(6), 0, ui.dp(8)) })
         addView(
             EditText(context).apply {
-                hint = "Leave empty to use this phone's location"
+                hint = getString(R.string.weather_city_hint)
                 setSingleLine()
                 textSize = 15f
                 setTextColor(ui.ink)
@@ -230,7 +248,7 @@ class MainActivity : Activity() {
         showSample(config.temperatureUnit)
         addView(
             ui.row(
-                ui.text("Temperature", 15f, bold = true),
+                ui.text(getString(R.string.weather_temperature), 15f, bold = true),
                 ui.segments(TemperatureUnit.entries.map { it to if (it == TemperatureUnit.C) "\u00B0C" else "\u00B0F" }, config.temperatureUnit) { unit ->
                     update { it.copy(temperatureUnit = unit) }
                     showSample(unit)
@@ -238,14 +256,14 @@ class MainActivity : Activity() {
                 },
             ).apply { setPadding(0, ui.dp(16), 0, 0) },
         )
-        addView(ui.row(ui.note("In the room it reads like this"), sample).apply { setPadding(0, ui.dp(8), 0, 0) })
+        addView(ui.row(ui.note(getString(R.string.weather_sample_note)), sample).apply { setPadding(0, ui.dp(8), 0, 0) })
     }
 
-    private fun backDisplayCard(): View = ui.card(ui.mint, "Back display").apply {
+    private fun backDisplayCard(): View = ui.card(ui.mint, getString(R.string.back_title)).apply {
         // The back as these two settings leave it: the room at the brightness, the game's menu at its size.
         val preview = RearPreview(context, ui.frame)
         addView(preview, previewParams())
-        addView(ui.caption("Preview of the back"))
+        addView(ui.caption(getString(R.string.back_preview)))
         // Auto is the phone's to decide, so it is shown fully lit.
         val showLevel = { auto: Boolean, progress: Int -> preview.brightness = if (auto) 1f else progress / 254f }
         val brightness = ui.slider(254, (config.rearBrightness ?: 128).coerceIn(1, 255) - 1).apply {
@@ -264,7 +282,7 @@ class MainActivity : Activity() {
         val auto = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(ui.text("Auto", 14f, colour = ui.inkSoft).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = ui.dp(8) } })
+            addView(ui.text(getString(R.string.back_auto), 14f, colour = ui.inkSoft).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = ui.dp(8) } })
             addView(
                 ui.switch(config.rearBrightnessAuto) { on ->
                     // Manual takes the slider's level at once, so turning auto off never leaves the
@@ -276,7 +294,7 @@ class MainActivity : Activity() {
                 },
             )
         }
-        addView(ui.row(ui.text("Brightness", 15f, bold = true), auto).apply { setPadding(0, ui.dp(12), 0, 0) })
+        addView(ui.row(ui.text(getString(R.string.back_brightness), 15f, bold = true), auto).apply { setPadding(0, ui.dp(12), 0, 0) })
         addView(brightness)
 
         val steps = ((PetConfig.UI_SCALE_MAX - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()
@@ -284,8 +302,8 @@ class MainActivity : Activity() {
         val value = ui.pill("", ui.surface)
         val showUi = { v: Float -> value.text = "${"%.1f".format(v)}\u00D7"; preview.menuScale = v }
         showUi(PetConfig.clampUiScale(config.rearUiScale))
-        addView(ui.row(ui.text("Menu size", 15f, bold = true), value).apply { setPadding(0, ui.dp(14), 0, 0) })
-        addView(ui.note("How big menus and popups are on the back. The room and pet keep their size."))
+        addView(ui.row(ui.text(getString(R.string.back_menu_size), 15f, bold = true), value).apply { setPadding(0, ui.dp(14), 0, 0) })
+        addView(ui.note(getString(R.string.back_menu_size_note)))
         addView(
             ui.slider(steps, ((PetConfig.clampUiScale(config.rearUiScale) - PetConfig.UI_SCALE_MIN) / PetConfig.UI_SCALE_STEP).roundToInt()).apply {
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -321,7 +339,7 @@ class MainActivity : Activity() {
         host.hide()
         // A watchdog placement already in flight when the service stopped can land after the first hide.
         window.decorView.postDelayed({ host.hide() }, HIDE_SETTLE_MS)
-        Toast.makeText(this, "The pet is off the back.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.toast_removed, Toast.LENGTH_SHORT).show()
         render()
     }
 
@@ -334,14 +352,9 @@ class MainActivity : Activity() {
      * band is told to the service each time an edge is let go, so a viewfinder already on the
      * back follows it: the way to set it is to watch the back while moving these.
      */
-    private fun viewfinderCard(): View = ui.card(ui.peach, "Camera viewfinder").apply {
+    private fun viewfinderCard(): View = ui.card(ui.peach, getString(R.string.viewfinder_title)).apply {
         addView(
-            ui.text(
-                "A button over the camera app shows this part of the front screen on the back: " +
-                    "from the top edge to the bottom edge below, as shares of the screen's height. " +
-                    "Swiping down from the top edge of the back shows the whole front screen instead.",
-                13f, colour = ui.inkSoft,
-            ),
+            ui.text(getString(R.string.viewfinder_note), 13f, colour = ui.inkSoft),
         )
         val (top, bottom) = config.viewfinderBand()
         val minSpan = (PetConfig.VIEWFINDER_MIN_SPAN * VIEWFINDER_STEPS).roundToInt()
@@ -359,11 +372,11 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, ui.dp(14), 0, 0)
                 addView(
-                    LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(front); addView(ui.caption("Front")) },
+                    LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(front); addView(ui.caption(getString(R.string.viewfinder_front))) },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.3f).apply { marginEnd = ui.dp(14) },
                 )
                 addView(
-                    LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(back); addView(ui.caption("Back")) },
+                    LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(back); addView(ui.caption(getString(R.string.viewfinder_back))) },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.7f),
                 )
             },
@@ -406,16 +419,16 @@ class MainActivity : Activity() {
         topBar.setOnSeekBarChangeListener(listener(topBar, bottomBar, true))
         bottomBar.setOnSeekBarChangeListener(listener(bottomBar, topBar, false))
         label()
-        addView(ui.row(ui.text("Top edge", 15f, bold = true), topValue).apply { setPadding(0, ui.dp(14), 0, 0) })
+        addView(ui.row(ui.text(getString(R.string.viewfinder_top), 15f, bold = true), topValue).apply { setPadding(0, ui.dp(14), 0, 0) })
         addView(topBar)
-        addView(ui.row(ui.text("Bottom edge", 15f, bold = true), bottomValue).apply { setPadding(0, ui.dp(6), 0, 0) })
+        addView(ui.row(ui.text(getString(R.string.viewfinder_bottom), 15f, bold = true), bottomValue).apply { setPadding(0, ui.dp(6), 0, 0) })
         addView(bottomBar)
         addView(
             ui.row(
                 LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(ui.text("Fill the back", 15f, bold = true))
-                    addView(ui.note("Crops the picture instead of fitting it whole."))
+                    addView(ui.text(getString(R.string.viewfinder_fill), 15f, bold = true))
+                    addView(ui.note(getString(R.string.viewfinder_fill_note)))
                 },
                 ui.switch(config.viewfinderFill) { on ->
                     fill = on
@@ -426,7 +439,7 @@ class MainActivity : Activity() {
             ).apply { setPadding(0, ui.dp(8), 0, ui.dp(16)) },
         )
         addView(
-            ui.button("Reset viewfinder area", filled = false) {
+            ui.button(getString(R.string.viewfinder_reset), filled = false) {
                 update {
                     it.copy(
                         viewfinderTop = PetConfig.VIEWFINDER_TOP_DEFAULT,
@@ -484,7 +497,7 @@ class MainActivity : Activity() {
         try {
             startActivity(step.open!!())
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, "Nothing on this phone can open that.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.toast_cannot_open, Toast.LENGTH_SHORT).show()
         }
     }
 

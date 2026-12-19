@@ -21,6 +21,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import lamginx.reartama.R
 
 /**
  * The small button over the camera app that puts its viewfinder on the rear display. A window
@@ -90,7 +91,7 @@ class ViewfinderButton(context: Context, private val onTap: () -> Unit) {
             title = "reartama viewfinder button"
         }
         val v = View(ctx).apply {
-            contentDescription = "Show the viewfinder on the rear display"
+            contentDescription = ctx.getString(R.string.viewfinder_button_description)
             background = face(active)
             touch(this)
         }

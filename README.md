@@ -31,6 +31,11 @@ Package `lamginx.reartama`. Debug builds are `lamginx.reartama.dev` ("Rear Tamag
   that is not marked public shows only its app name and icon, plus any public text the app chose to show on the lock screen. If the
   phone's own lock screen is set to show all notification content, the rear shows it too. Swipe-only locks
   count as unlocked.
+- **Language**: English or Vietnamese (Tiếng Việt), chosen on the front screen; with no choice made
+  the app follows the phone's language. Vietnamese covers the setup screen, the typing box and the
+  whole game on the back, in the game's pixel font with every accent. The pet's save is the same in
+  both, so switching back and forth is safe. Names you typed, notification contents and online
+  pets are shown as they are.
 - **Save backup**: the pet's save is copied to the app's own storage, outside the WebView's, every
   5 minutes and when the rear goes to the background. If WebView data is cleared, the pet is
   restored from that copy, so the last few minutes can be lost. A deliberate reset is respected
@@ -93,7 +98,7 @@ typing box and the setup list are not pictured yet.
    - notification access;
    - no battery restrictions;
    - autostart (HyperOS does not report it, so this row never ticks).
-2. Optionally set the weather city, temperature unit and rear brightness, then **Show on back**.
+2. Optionally set the language, the weather city, temperature unit and rear brightness, then **Show on back**.
 3. Lock the app in recents so "clear all" doesn't close it.
 
 The app stays running as a foreground service with a watchdog, and comes back after a reboot.

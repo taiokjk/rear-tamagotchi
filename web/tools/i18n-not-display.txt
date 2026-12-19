@@ -1,0 +1,3 @@
+# Strings in Tamaweb's source that web/tools/i18n-coverage.js would take for text but that the
+# player never reads: class lists, key names, CSS values, debug output. One per line, as the tool
+# prints them. Never list a text the game shows.

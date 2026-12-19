@@ -84,7 +84,10 @@ val syncTamaweb by tasks.registering(Sync::class) {
         )
         into("tamaweb")
     }
-    from(rootProject.file("web/phone")) { into("phone") }
+    from(rootProject.file("web/phone")) {
+        exclude("**/*.md")
+        into("phone")
+    }
     into(tamawebOut)
     doLast {
         val index = tamawebOut.get().file("tamaweb/index.html").asFile

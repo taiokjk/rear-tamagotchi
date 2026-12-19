@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import kotlinx.serialization.json.JsonPrimitive
 import lamginx.reartama.Panel
 import lamginx.reartama.data.PetConfig
+import lamginx.reartama.data.AppLanguage
 import lamginx.reartama.service.TextEntry
 
 /**
@@ -53,6 +54,7 @@ class RearActivity : Activity() {
     private lateinit var geometry: RearGeometry
     private lateinit var phoneBridge: PhoneBridge
     private var web: PetWebView? = null
+    private var language: AppLanguage = AppLanguage.EN
     private var started = false
     private var rearLit = true
     private var running = true
@@ -274,6 +276,7 @@ class RearActivity : Activity() {
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         geometry = RearGeometry.of(this)
+        language = AppLanguage.effective(this)
         phoneBridge = PhoneBridge(
             this,
             geometry,
@@ -568,6 +571,13 @@ class RearActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         hideBars()
         armEvictionTimer()
+        // The language chosen on the front screen arrives here (the manifest keeps a locale change
+        // from recreating this window): the page asks for its language as it loads, so load it again.
+        val now = AppLanguage.effective(this)
+        if (now != language) {
+            language = now
+            web?.reloadPage()
+        }
     }
 
     override fun onPause() {

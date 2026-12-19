@@ -557,7 +557,7 @@ class PetService : Service() {
         val mgr = getSystemService(NotificationManager::class.java)
         runCatching { mgr.deleteNotificationChannel(OLD_CHANNEL) }
         mgr.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Keep-alive (hidden)", NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(CHANNEL, getString(R.string.keep_alive_channel), NotificationManager.IMPORTANCE_MIN).apply {
                 setShowBadge(false)
             },
         )

@@ -1,0 +1,5 @@
+# Not shown to the player: Activities.js.
+school reset
+$activity_name$
+invert(1) grayscale(1) sepia(1) hue-rotate(320deg) saturate(10)
+color: red

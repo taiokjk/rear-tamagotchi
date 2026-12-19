@@ -1,6 +1,6 @@
 object TamawebIndexPatch {
-    /** Scripts from web/phone injected after src/Main.js, in order; phone-world.js stays last. */
-    val PHONE_SCRIPTS = listOf("no-telemetry.js", "geometry.js", "backdrop.js", "backup.js", "state.js", "world-model.js", "camera-tap.js", "room.js", "notices.js", "notice-machine.js", "notice-world.js", "text-entry.js", "sleep-tap.js", "idle-fps.js", "phone-world.js")
+    /** Scripts from web/phone injected after src/Main.js, in order; i18n.js early so the rest can ask the language; phone-world.js stays last. */
+    val PHONE_SCRIPTS = listOf("no-telemetry.js", "i18n.js", "geometry.js", "backdrop.js", "backup.js", "state.js", "world-model.js", "camera-tap.js", "room.js", "notices.js", "notice-machine.js", "notice-world.js", "text-entry.js", "sleep-tap.js", "idle-fps.js", "phone-world.js")
 
     private val DOT_ALL = setOf(RegexOption.DOT_MATCHES_ALL)
 

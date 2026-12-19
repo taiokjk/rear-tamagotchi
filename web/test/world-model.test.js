@@ -52,6 +52,13 @@ test('batteryText', () => {
 test('calendarText', () => {
     assert.deepStrictEqual(M.calendarText(new Date(2026, 11, 8)), { day: '8', month: 'DEC', weekday: 'TUE' });
     assert.deepStrictEqual(M.calendarText(new Date(2027, 0, 31)), { day: '31', month: 'JAN', weekday: 'SUN' });
+    assert.deepStrictEqual(M.calendarText(new Date(2026, 11, 8), 'en'), { day: '8', month: 'DEC', weekday: 'TUE' });
+});
+
+test('calendarText in Vietnamese', () => {
+    assert.deepStrictEqual(M.calendarText(new Date(2026, 11, 19), 'vi'), { day: '19', month: 'T12', weekday: 'T7' });
+    assert.deepStrictEqual(M.calendarText(new Date(2027, 0, 31), 'vi'), { day: '31', month: 'TH1', weekday: 'CN' });
+    assert.deepStrictEqual(M.calendarText(new Date(2027, 8, 6), 'vi'), { day: '6', month: 'TH9', weekday: 'T2' });
 });
 
 test('thermoFill is -10..40 C clamped to 0..1', () => {

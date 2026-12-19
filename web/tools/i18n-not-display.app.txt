@@ -1,0 +1,50 @@
+# Not shown to the player: Tamaweb App.js, Main.js, Pet.js, PetDefinition.js, Object2d.js, Drawer.js, Animal.js.
+Electron
+ArrowLeft
+ArrowDown
+ArrowRight
+Beware. Visitor. and one who remains.
+Your's truly, th░. ..igi▓.l
+Saman
+button, a, [data-fb-focusable]
+Invalid Animal Group type:
+repeating-linear-gradient(90deg, ${} 5px, ${} 7px, transparent 6px, transparent 10px)
+width: 45%
+${} 0.1s linear forwards
+slider-item-anim-out-right 0.1s linear forwards
+slider-item-anim-out-left 0.1s linear forwards
+Tamaweb_
+LoadError7520
+LoaderError
+%cWARNING: SAVING DISABLED.
+save data fallback
+furniture was not found
+checking pet stat
+this is on testing interval
+Hello my name is ${}
+-${}px -${}px
+Service Worker Registered
+Unknown rejection
+Post Bottom Text
+Post Header
+sitting
+blush
+cheering
+shocked
+Time every stats hit ~0:
+Failed to pick a want:
+want cleared
+Could not generate new trait.
+Developed new trait:
+Doesn't have ${} trait.
+Developed new favorite ${}: ${}
+ghost angel
+ghost devil
+Cannot instantiate, parent is removed.
+no default drawer
+drop-shadow(0px 1px 0px ${})
+drop-shadow(1px 0px 0px ${})
+drop-shadow(-1px 0px 0px ${})
+8px Calibri
+no drawer id, cant remove
+drawerId mismatch

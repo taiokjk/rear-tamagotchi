@@ -171,7 +171,7 @@
             const c = makeCanvas(16, 26);
             const x = c.getContext('2d');
             x.drawImage(IMG.calendar, 0, 0);
-            const t = M.calendarText(date);
+            const t = M.calendarText(date, PhoneWorld.lang);
             drawCentered(x, t.month, 7.5, 2, WHITE);
             drawMidCentered(x, t.day, 8, 10, INK);
             drawCentered(x, t.weekday, 7.5, 20, RED);

@@ -28,6 +28,7 @@ class TamawebIndexPatchTest {
             last = at
         }
         assertTrue(TamawebIndexPatch.PHONE_SCRIPTS.last() == "phone-world.js")
+        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS[1] == "i18n.js")
     }
 
     @Test(expected = IllegalStateException::class)
@@ -51,7 +52,7 @@ class TamawebIndexPatchTest {
 
     @Test
     fun `phone scripts are the expected list`() {
-        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS == listOf("no-telemetry.js", "geometry.js", "backdrop.js", "backup.js", "state.js", "world-model.js", "camera-tap.js", "room.js", "notices.js", "notice-machine.js", "notice-world.js", "text-entry.js", "sleep-tap.js", "idle-fps.js", "phone-world.js"))
+        assertTrue(TamawebIndexPatch.PHONE_SCRIPTS == listOf("no-telemetry.js", "i18n.js", "geometry.js", "backdrop.js", "backup.js", "state.js", "world-model.js", "camera-tap.js", "room.js", "notices.js", "notice-machine.js", "notice-world.js", "text-entry.js", "sleep-tap.js", "idle-fps.js", "phone-world.js"))
     }
 
     @Test

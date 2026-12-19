@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import lamginx.reartama.R
 import lamginx.reartama.rear.RearActivity
 import lamginx.reartama.service.TextEntry
 
@@ -112,8 +113,8 @@ class TextEntryActivity : Activity() {
                 if (actionId == EditorInfo.IME_ACTION_DONE) { answer(true); true } else false
             }
         }
-        val cancel = Button(this).apply { text = "Cancel"; setOnClickListener { answer(false) } }
-        done = Button(this).apply { text = "Done"; setOnClickListener { answer(true) } }
+        val cancel = Button(this).apply { setText(R.string.text_entry_cancel); setOnClickListener { answer(false) } }
+        done = Button(this).apply { setText(R.string.text_entry_done); setOnClickListener { answer(true) } }
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
@@ -133,7 +134,7 @@ class TextEntryActivity : Activity() {
         val first = request == null || request?.id != r.id
         request = r
         cancelledId = null
-        title.text = r.prompt.ifEmpty { "Type here" }
+        title.text = r.prompt.ifEmpty { getString(R.string.text_entry_title) }
         field.hint = r.placeholder
         field.inputType = if (r.numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         field.filters = arrayOf(InputFilter.LengthFilter(TextEntry.limit(r.maxLength)))

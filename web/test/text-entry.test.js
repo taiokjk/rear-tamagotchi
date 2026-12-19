@@ -135,3 +135,33 @@ test('controller: non-text fields send nothing; result clears current', () => {
     assert.ok(!c.result({ id: sent[0].id, ok: true, text: 'b' }));
     assert.strictEqual(f.value, 'a');
 });
+
+test('controller: with defer, the prompt is read when the request is sent, not at focus', () => {
+    const sent = [];
+    const later = [];
+    const label = { innerHTML: 'Name your new egg' };
+    const prompt = { querySelector: (sel) => (sel === '.surface-stylized' ? label : null), querySelectorAll: () => [] };
+    const f = field({ prompt });
+    const c = T.createController({ send: (r) => sent.push(r), cancel: () => {}, defer: (fn) => later.push(fn) });
+    c.focusin(f);
+    assert.strictEqual(sent.length, 0);
+    assert.strictEqual(f.blurred, 1);
+    // i18n.js translates the prompt between the focus and the deferred send.
+    label.innerHTML = 'Đặt tên cho trứng mới';
+    later.shift()();
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].prompt, 'Đặt tên cho trứng mới');
+    assert.strictEqual(sent[0].placeholder, '');
+});
+
+test('controller: a field gone before the deferred send sends nothing', () => {
+    const sent = [];
+    const later = [];
+    const f = field();
+    const c = T.createController({ send: (r) => sent.push(r), cancel: () => {}, defer: (fn) => later.push(fn) });
+    c.focusin(f);
+    f.isConnected = false;
+    c.check();
+    later.shift()();
+    assert.deepStrictEqual(sent, []);
+});

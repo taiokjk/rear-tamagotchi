@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
+import lamginx.reartama.R
 import lamginx.reartama.service.FrontWatch
 
 /** What has to be true before the pet can live on the rear display, and whether it is. */
@@ -40,10 +41,8 @@ object Setup {
     fun steps(context: Context): List<Step> {
         return listOf(
             Step(
-                Row.OVERLAY, "Display over other apps",
-                "Android lets an app in the background open a window only with this. Without it " +
-                    "the pet cannot come back by itself (after a restart, or when something " +
-                    "took the back), and the typing box cannot open on the front.",
+                Row.OVERLAY, context.getString(R.string.setup_overlay_title),
+                context.getString(R.string.setup_overlay_why),
                 satisfied = Settings.canDrawOverlays(context),
                 open = {
                     Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
@@ -51,15 +50,14 @@ object Setup {
                 },
             ),
             Step(
-                Row.NOTIFICATION_ACCESS, "Notification access",
-                "Lets the pet carry notifications into its world.",
+                Row.NOTIFICATION_ACCESS, context.getString(R.string.setup_notifications_title),
+                context.getString(R.string.setup_notifications_why),
                 satisfied = notificationAccess(context),
                 open = { Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS") },
             ),
             Step(
-                Row.USAGE_ACCESS, "Usage access (optional)",
-                "Tells the app when the camera app is in front, so the viewfinder button shows " +
-                    "only there. Without it the button shows over any app using a camera.",
+                Row.USAGE_ACCESS, context.getString(R.string.setup_usage_title),
+                context.getString(R.string.setup_usage_why),
                 satisfied = FrontWatch.allowed(context),
                 open = {
                     Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
@@ -67,8 +65,8 @@ object Setup {
                 },
             ),
             Step(
-                Row.BATTERY, "No battery restrictions",
-                "Restricted, the service is stopped and the pet freezes.",
+                Row.BATTERY, context.getString(R.string.setup_battery_title),
+                context.getString(R.string.setup_battery_why),
                 satisfied = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
                     .isIgnoringBatteryOptimizations(context.packageName),
                 open = {
@@ -77,9 +75,8 @@ object Setup {
                 },
             ),
             Step(
-                Row.AUTOSTART, "Autostart",
-                "HyperOS will not let this app start itself after a reboot otherwise. " +
-                    "HyperOS does not say whether it is on, so this row never ticks.",
+                Row.AUTOSTART, context.getString(R.string.setup_autostart_title),
+                context.getString(R.string.setup_autostart_why),
                 satisfied = null,
                 open = {
                     Intent().setClassName(
