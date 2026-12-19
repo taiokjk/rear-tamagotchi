@@ -143,7 +143,10 @@ class RearMirror(
             // View-only: nothing under the mirror is touched through it.
             isClickable = true
         }
-        val viewport = FrameLayout(context)
+        val viewport = FrameLayout(context).apply {
+            // The viewfinder is seen from the subject's side on the rear: flipped, it reads like a mirror.
+            if (spec.mode == MirrorMode.VIEWFINDER) scaleX = -1f
+        }
         val picture = TextureView(context)
         val s = Session(spec, source, layout, container)
         picture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {

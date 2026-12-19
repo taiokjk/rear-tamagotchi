@@ -184,6 +184,8 @@ class RearPreview(context: Context, private val frame: Int) : View(context) {
         )
         c.save()
         c.clipRect(l.viewportX, l.viewportY, l.viewportX + l.viewportW, l.viewportY + l.viewportH)
+        // Flipped as the rear window flips the viewfinder (RearMirror).
+        c.scale(-1f, 1f, l.viewportX + l.viewportW / 2f, 0f)
         rect.set(
             (l.viewportX + l.textureX).toFloat(), (l.viewportY + l.textureY).toFloat(),
             (l.viewportX + l.textureX + l.textureW).toFloat(), (l.viewportY + l.textureY + l.textureH).toFloat(),
