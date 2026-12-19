@@ -34,6 +34,27 @@
         return { hh: h12 ? String(hh) : String(hh).padStart(2, '0'), mm: String(date.getMinutes()).padStart(2, '0') };
     }
 
+    /**
+     * The hands of the clinic's analog wall clock as [x, y] pixels of its 8x8 face, from the hub outwards.
+     * The hub is the corner shared by the four middle pixels; each hand is sampled once per pixel of length.
+     */
+    function wallClockHands(date) {
+        const m = date.getMinutes();
+        const hand = (turn, length) => {
+            // rounded so the quarter hours land on exact rows and columns
+            const s = Math.round(Math.sin(turn * 2 * Math.PI) * 1e6) / 1e6;
+            const c = Math.round(Math.cos(turn * 2 * Math.PI) * 1e6) / 1e6;
+            const px = [];
+            for (let r = 0.5; r < length; r++) {
+                const p = [Math.floor(4 + s * r), Math.floor(4 - c * r)];
+                const last = px[px.length - 1];
+                if (!last || last[0] !== p[0] || last[1] !== p[1]) px.push(p);
+            }
+            return px;
+        };
+        return { minute: hand(m / 60, 4), hour: hand(((date.getHours() % 12) + m / 60) / 12, 2) };
+    }
+
     /** The battery line: percent text, or "--" while unknown. */
     const batteryText = (pct) => (isNum(pct) && pct >= 0 && pct <= 100 ? (pct === 100 ? '100' : pct + '%') : '--');
 
@@ -169,7 +190,7 @@
         return map;
     }
 
-    const api = { SIZES, PLAY_X, TAP_SAFE_X, ITEM_SAFE_X, DEFAULT_LAYOUT, LAYOUTS, SKINS, SKIN_KEYS, layoutFor, skinFor, wifiLeds, wifiOff, cellBars, cellGlyph, clockDigits, batteryText, calendarText, thermoFill, tempLabel, skyFor };
+    const api = { SIZES, PLAY_X, TAP_SAFE_X, ITEM_SAFE_X, DEFAULT_LAYOUT, LAYOUTS, SKINS, SKIN_KEYS, layoutFor, skinFor, wifiLeds, wifiOff, cellBars, cellGlyph, clockDigits, wallClockHands, batteryText, calendarText, thermoFill, tempLabel, skyFor };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else window.WorldModel = api;
 })();

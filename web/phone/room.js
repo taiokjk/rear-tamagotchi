@@ -1,6 +1,7 @@
 // The pet's room: the phone's clock, date, weather, temperature, Wi-Fi, signal and camera drawn as
 // objects in Tamaweb's home scene. Tamaweb is not edited: App.setScene and App.applySky are wrapped,
 // and the objects are children of App.currentSceneObject so the game removes them with the scene.
+// The Hospital's wall clock is the one object outside the home: its hands follow the phone's time.
 (() => {
     // App and Object2d are top-level consts in Tamaweb's classic scripts: globals, but not on window.
     if (typeof window === 'undefined' || typeof App === 'undefined' || !window.WorldModel || !window.PhoneWorld) return;
@@ -458,6 +459,40 @@
         add('switch', () => make('switch', L.switch[0], L.switch[1], () => renderers.switch()));
     }
 
+    // The Hospital's wall clock (clinic_01 art x 95..102, y 15..22) shows the phone's time: a fresh white face
+    // with both hands, laid over the hand painted into the background.
+    const CLINIC_CLOCK = [95, 15];
+    function wallClock(date) {
+        const c = makeCanvas(8, 8);
+        const x = c.getContext('2d');
+        x.fillStyle = WHITE;
+        x.fillRect(1, 0, 6, 8);
+        x.fillRect(0, 1, 8, 6);
+        const hands = M.wallClockHands(date);
+        x.fillStyle = '#3d61ff';
+        for (const [px, py] of hands.minute) x.fillRect(px, py, 1, 1);
+        x.fillStyle = '#394a9c';
+        for (const [px, py] of hands.hour) x.fillRect(px, py, 1, 1);
+        return c;
+    }
+
+    function buildClinic() {
+        const scene = App.currentSceneObject;
+        if (!scene) return;
+        sceneObj = scene;
+        skin = null;
+        let key = null;
+        objects = [make('wallclock', CLINIC_CLOCK[0], CLINIC_CLOCK[1], () => wallClock(new Date()), {
+            onDraw: (me) => {
+                const k = minuteKey(new Date());
+                if (k !== key) {
+                    key = k;
+                    me.image = me.render();
+                }
+            },
+        })];
+    }
+
     function refresh() {
         for (const o of objects) {
             if (o.isRemoved) continue;
@@ -508,6 +543,8 @@
             whenLoaded(() => {
                 if (App.currentSceneObject === mine && App.currentScene === App.scene.home) buildRoom();
             });
+        } else if (App.currentScene === App.scene.hospitalInterior) {
+            buildClinic();
         }
         return r;
     };

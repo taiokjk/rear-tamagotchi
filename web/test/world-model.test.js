@@ -217,3 +217,30 @@ test('every selectable home room resolves to a valid in-play-area layout (defaul
         }
     }
 });
+
+test('wallClockHands: hour and minute hands as pixels of the 8x8 clinic clock face', () => {
+    const at = (h, m) => M.wallClockHands(new Date(2026, 11, 19, h, m));
+    assert.deepStrictEqual(at(12, 0), { minute: [[4, 3], [4, 2], [4, 1], [4, 0]], hour: [[4, 3], [4, 2]] });
+    assert.deepStrictEqual(at(3, 0).hour, [[4, 4], [5, 4]]);
+    assert.deepStrictEqual(at(18, 0).hour, [[4, 4], [4, 5]]);
+    assert.deepStrictEqual(at(9, 0).hour, [[3, 4], [2, 4]]);
+    assert.deepStrictEqual(at(9, 15).minute, [[4, 4], [5, 4], [6, 4], [7, 4]]);
+    assert.deepStrictEqual(at(9, 30).minute, [[4, 4], [4, 5], [4, 6], [4, 7]]);
+    assert.deepStrictEqual(at(9, 45).minute, [[3, 4], [2, 4], [1, 4], [0, 4]]);
+    // the hour hand moves on between the hours: half past six points left of straight down
+    assert.deepStrictEqual(at(6, 30).hour, [[3, 4], [3, 5]]);
+    assert.deepStrictEqual(at(0, 0), at(12, 0));
+});
+
+test('wallClockHands: every minute of the day stays on the round face and the hands never break up', () => {
+    const onFace = ([x, y]) => x >= 0 && x <= 7 && y >= 0 && y <= 7 && !((x === 0 || x === 7) && (y === 0 || y === 7));
+    const joined = (px) => px.every((p, i) => i === 0 || (Math.abs(p[0] - px[i - 1][0]) <= 1 && Math.abs(p[1] - px[i - 1][1]) <= 1));
+    for (let t = 0; t < 24 * 60; t++) {
+        const h = M.wallClockHands(new Date(2026, 11, 19, Math.floor(t / 60), t % 60));
+        for (const px of [h.hour, h.minute]) {
+            assert.ok(px.every(onFace), `off the face at ${t}`);
+            assert.ok(joined(px), `broken hand at ${t}`);
+        }
+        assert.ok(h.minute.length >= 3 && h.hour.length === 2, `hand length at ${t}`);
+    }
+});
