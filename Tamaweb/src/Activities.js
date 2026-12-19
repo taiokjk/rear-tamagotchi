@@ -8741,6 +8741,8 @@ class Activities {
             shouldOpenGameList = true,
             onEndCallback,
         } = {}){
+        // Prizes handed out away from the arcade (the mall's lucky ticket) end where they started.
+        const returnScene = App.currentScene;
         App.reloadScene();
         App.toggleGameplayControls(false);
         App.pet.staticShadow = false;
@@ -8797,7 +8799,7 @@ class Activities {
         petMain.release();
         petClerk.remove();
 
-        App.setScene(shouldOpenGameList ? App.scene.arcade : App.scene.home);
+        App.setScene(shouldOpenGameList ? App.scene.arcade : returnScene);
         App.toggleGameplayControls(true);
         UI.clearLastClicked();
         messageBubble.close();
