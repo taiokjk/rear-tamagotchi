@@ -154,12 +154,42 @@ git submodule update --init
 ./gradlew -p buildSrc test
 (cd web && npm test)
 ./build-install.sh        # debug build, installed on a connected phone
+./build-release.sh        # signed release build (see "Release signing" below)
 node tools/device-test.mjs unlocked    # on-device checks; also: locked, afterboot
 ```
 
 `assembleRelease` produces an unsigned APK unless `KEYSTORE_PATH` is set. Tamaweb is copied into
 the APK assets at build time and never edited in place; unavoidable build-time patches are listed
 in `web/PATCHES.md`.
+
+### Release signing
+
+Every APK that is shared is signed with one release key, the same one each time: Android refuses
+an update signed by a different key, and Play Protect's trust in the app builds up per key.
+`./build-release.sh` builds the signed release and fails if it was signed by any key other than the
+one pinned in `release-cert.sha256`.
+
+One-time setup (the keystore and its password never go in the repository):
+
+```bash
+mkdir -p ~/keys
+keytool -genkeypair -v -keystore ~/keys/reartama-release.jks -alias reartama \
+  -keyalg RSA -keysize 4096 -validity 10000     # keytool from a JDK, e.g. /opt/homebrew/opt/openjdk@17/bin
+security add-generic-password -s reartama-release -a "$USER" -w   # stores the keystore password
+```
+
+Back up `~/keys/reartama-release.jks` and its password somewhere safe, such as a password manager.
+If either is lost, no later version can update installed copies.
+
+Then, for each release:
+
+```bash
+git tag v0.2.0                 # optional; becomes the version name
+./build-release.sh             # the first run writes release-cert.sha256; commit it
+```
+
+The version code is the commit count, so release from `main`. `KEYSTORE_PATH`, `KEY_ALIAS`,
+`KEYSTORE_PASSWORD`, `KEY_PASSWORD` and `VERSION_CODE` in the environment override the defaults.
 
 ## Tested
 
