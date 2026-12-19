@@ -6310,6 +6310,16 @@ App.handlers = {
         };
 
         const startClassGame = (text, payload) => {
+            if (
+                App.pet.stats.schoolClassesToday >=
+                App.constants.SCHOOL.maxClassesPerDay
+            ) {
+                App.handlers.show_attended_school_limit_message();
+                return;
+            }
+            // Only the clicked sub-menu closes itself, which would uncover the category menu
+            // behind the popup, so every menu is closed before the instructions show.
+            App.closeAllDisplays();
             App.displayPopup(text, 2000, () => countClassVisit(payload));
         };
 
