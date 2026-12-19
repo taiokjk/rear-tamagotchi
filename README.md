@@ -108,9 +108,9 @@ What an ordinary app cannot do, and what happens instead:
   on). The pet comes back when the rear wakes, locked or not.
 - **Rear brightness** is the pet window's own brightness, not HyperOS's rear setting.
 - **The camera viewfinder / screen mirror on the back** is Android's screen capture, so Android
-  asks first: a prompt on the front screen the first time a mirror is wanted. One answer lasts
-  until the phone locks, the capture is stopped from the status bar, or no mirror has shown for
-  five minutes; then the next mirror asks again. A locked phone shows no prompt, so no mirror.
+  asks first: a prompt on the front screen each time a mirror is wanted. The capture ends a few
+  seconds after the mirror is turned off, because Android hides what notifications say for as
+  long as a capture is running. A locked phone shows no prompt, so no mirror.
 - **The viewfinder button** shows only over the camera app once "Usage access" is on (an
   optional row in the setup list). Without it, it goes up over anything using a camera on the
   unlocked phone: which app is in front is not otherwise an ordinary app's to know.

@@ -21,9 +21,10 @@ import lamginx.reartama.IRearMirror
  * ([lamginx.reartama.ui.CastConsentActivity]) and the system shows in the status bar.
  *
  * One allowance is one projection, and a projection makes its virtual display once (Android 14):
- * that display is kept and handed each mirror's Surface in turn, so one prompt serves every
- * mirror until the capture ends. It ends when the system or the user stops it (the status bar,
- * and locking the phone), on [release], and by itself once no mirror has used it for [IDLE_MS].
+ * that display is kept and handed each mirror's Surface in turn, so a mirror put straight back
+ * needs no second prompt. It ends when the system or the user stops it (the status bar, and
+ * locking the phone), on [release], and by itself once no mirror has used it for [IDLE_MS]:
+ * a mirror turned off ends it, and the next one asks again.
  *
  * [begin] needs the service already in the foreground as a media projection one.
  */
@@ -138,7 +139,12 @@ class ScreenCast(context: Context, private val onEnded: () -> Unit) {
         const val NAME = "reartama mirror"
         const val DPI = 320
 
-        /** Long enough to put the camera down and take it up again without a second prompt. */
-        const val IDLE_MS = 5 * 60_000L
+        /**
+         * Short: for as long as there is a capture, Android hides what notifications say (its
+         * screen share protection), mirror or no mirror. Long enough for a mirror that is taken
+         * down and put straight back (laid out again, or raised over the camera's rear page
+         * again) to go on without a second prompt.
+         */
+        const val IDLE_MS = 3_000L
     }
 }
