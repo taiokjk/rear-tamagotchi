@@ -26,18 +26,21 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Sideloaded, not on Play: lets the relay read other apps' logos and names (package visibility). -->
-    <uses-permission
-        android:name="android.permission.QUERY_ALL_PACKAGES"
-        tools:ignore="QueryAllPackagesPermission" />
-
     <!-- Lights the rear display alone (RearHost.wake) and holds off its timeout for the pet (RearAwake). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- so the app may ask whether Magic Rear is installed (Setup.kt) -->
+    <!--
+      The packages: so the app may ask whether Magic Rear is installed (Setup.kt).
+      The launcher intent: lets the relay read the logos and names of apps with a home-screen
+      icon, in place of QUERY_ALL_PACKAGES; others fall back to the notification's android.appInfo.
+    -->
     <queries>
         <package android:name="dev.kb896.aiusage" />
         <package android:name="dev.kb896.aiusage.dev" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
