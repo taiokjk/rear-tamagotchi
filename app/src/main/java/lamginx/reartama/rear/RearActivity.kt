@@ -109,6 +109,8 @@ class RearActivity : Activity() {
                             intent.getFloatExtra(EXTRA_MIRROR_BOTTOM, PetConfig.VIEWFINDER_BOTTOM_DEFAULT),
                             intent.getBooleanExtra(EXTRA_MIRROR_FILL, false),
                         )
+                        window.decorView.removeCallbacks(viewfinderOffIfNotShown)
+                        if (!started) window.decorView.postDelayed(viewfinderOffIfNotShown, VIEWFINDER_SHOWN_MS)
                     } else if (mirror.mode == MirrorMode.VIEWFINDER) {
                         // Only its own: the camera closing does not end a full-screen mirror.
                         mirror.hide()
@@ -360,7 +362,34 @@ class RearActivity : Activity() {
         awake?.start()
     }
 
+    /**
+     * Something came over the window while it shows the viewfinder (the camera's own rear page
+     * does, each time the camera comes to the front): the app decides whether to raise it again.
+     */
+    private fun tellViewfinderCovered() {
+        if (mirror.mode != MirrorMode.VIEWFINDER) return
+        sendBroadcast(Intent(ACTION_MIRROR_COVERED).setPackage(packageName))
+    }
+
+    /**
+     * The viewfinder was asked for while the window is stopped: the app raises the window with
+     * it. If that does not start it, the rear is not this window's to have (the camera's own
+     * rear viewfinder holds it), and the viewfinder is not left on where nobody sees it.
+     */
+    private val viewfinderOffIfNotShown = Runnable {
+        if (!started && mirror.mode == MirrorMode.VIEWFINDER) {
+            Log.i(TAG, "the window did not come up with the viewfinder: it is let go")
+            mirror.hide()
+        }
+    }
+
     override fun onStop() {
+        window.decorView.removeCallbacks(coveredIfStillPaused)
+        // An activity over the window stops it most of a second after pausing it; the camera's
+        // own rear viewfinder (no activity, the system gives it the rear) stops it at once
+        // (22 ms, measured 2026-12-19). Only the first is one to be raised over again, told
+        // before the mirror goes so the app still knows the viewfinder was up.
+        if (coveredTold) tellViewfinderCovered()
         // Not showing, so not mirroring: the capture stops with the window.
         mirror.hide()
         started = false
@@ -495,8 +524,27 @@ class RearActivity : Activity() {
     override fun onResume() {
         super.onResume()
         cameraOut = false
+        resumedNow = true
+        coveredTold = false
+        window.decorView.removeCallbacks(coveredIfStillPaused)
         hideBars()
         armEvictionTimer()
+    }
+
+    private var resumedNow = false
+
+    /** This pause was told to the app as something over the viewfinder. */
+    private var coveredTold = false
+
+    /**
+     * Not told from onPause itself: being raised when already in front (a new intent) pauses and
+     * resumes the window in one go, and the app raising it for that would pause it again.
+     */
+    private val coveredIfStillPaused = Runnable {
+        if (!resumedNow && mirror.mode == MirrorMode.VIEWFINDER) {
+            coveredTold = true
+            tellViewfinderCovered()
+        }
     }
 
     // The display move surfaces here, not necessarily as a fresh onResume — the manifest's
@@ -512,11 +560,19 @@ class RearActivity : Activity() {
         // Paused right after starting the camera: it is the camera in front, and it is left there.
         cameraOut = SystemClock.elapsedRealtime() - cameraAskedAt < CAMERA_TAKEOVER_MS
         window.decorView.removeCallbacks(evictIfStranded)
+        resumedNow = false
+        coveredTold = false
+        window.decorView.removeCallbacks(coveredIfStillPaused)
+        window.decorView.postDelayed(coveredIfStillPaused, COVERED_CHECK_MS)
         super.onPause()
     }
 
     companion object {
         private const val TAG = "ReartamaRearActivity"
+        /** A pause that is only a new intent is over long before this, and so is the stop the camera's own rear viewfinder brings. */
+        private const val COVERED_CHECK_MS = 150L
+        /** Raised by the app, the window starts within a few hundred milliseconds. */
+        private const val VIEWFINDER_SHOWN_MS = 1_500L
         /** What MiuiSubscreenDoubleTapGesture tests in `miuiFlags` (HyperOS OS4.0.5, read from miui-services.jar). */
         private const val MIUI_FLAG_DISABLE_SUBSCREEN_DOUBLE_TAP = 0x100
         private const val REFOCUS_MS = 150L
@@ -617,6 +673,9 @@ class RearActivity : Activity() {
         /** Window to app: what the window is mirroring now, [EXTRA_MIRROR_MODE] a [MirrorMode] name. */
         const val ACTION_MIRROR_STATE = "lamginx.reartama.MIRROR_STATE"
         const val EXTRA_MIRROR_MODE = "mode"
+
+        /** Window to app: the window was paused or stopped while showing the viewfinder. */
+        const val ACTION_MIRROR_COVERED = "lamginx.reartama.MIRROR_COVERED"
 
         /** Window to app: send the mirror's binder (the user is asked for the screen capture first, if need be). */
         const val ACTION_MIRROR_BINDER_ASK = "lamginx.reartama.MIRROR_BINDER_ASK"

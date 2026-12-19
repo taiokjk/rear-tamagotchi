@@ -144,6 +144,7 @@ class PetService : Service() {
                     viewfinderOn = MirrorMode.parse(intent.getStringExtra(RearActivity.EXTRA_MIRROR_MODE)) == MirrorMode.VIEWFINDER
                     viewfinderButton.setActive(viewfinderOn)
                 }
+                RearActivity.ACTION_MIRROR_COVERED -> onViewfinderCovered()
                 ACTION_VIEWFINDER_CHANGED -> {
                     if (viewfinderButton.showing) viewfinderButton.show(ConfigStore.load(this@PetService).viewfinderBand())
                     if (viewfinderOn) sendViewfinder(on = true)
@@ -243,7 +244,7 @@ class PetService : Service() {
         } else {
             viewfinderButton.hide()
             // The camera closed: its viewfinder leaves the rear with it.
-            if (viewfinderOn) sendViewfinder(on = false)
+            if (viewfinderOn) { viewfinderHold.dropped(); sendViewfinder(on = false) }
             // A window lost under the camera was left alone until now.
             scope.launch { safely("camera left supervise") { supervise() } }
         }
@@ -254,12 +255,14 @@ class PetService : Service() {
             // Taken as off here too: a window that died mirroring never said it stopped.
             viewfinderOn = false
             viewfinderButton.setActive(false)
+            viewfinderHold.dropped()
             sendViewfinder(on = false)
             return
         }
         // Allowed first, so the rear does not sit black behind a prompt on the front.
         withCast { allowed ->
             if (!allowed) return@withCast
+            viewfinderHold.asked(SystemClock.elapsedRealtime())
             sendViewfinder(on = true)
             scope.launch {
                 // The camera's rear splash is in front of the window: the window comes up over it.
@@ -269,6 +272,22 @@ class PetService : Service() {
                 safely("viewfinder raise") { host.place(light = true) }
             }
         }
+    }
+
+    private val viewfinderHold = ViewfinderHold()
+
+    /**
+     * The window was covered while showing the viewfinder, by the camera's own rear page as a
+     * rule ([ViewfinderHold]): it is raised over that again, and shown the viewfinder again in
+     * case it was stopped and let it go. Main thread.
+     */
+    private fun onViewfinderCovered() {
+        // Neither is somebody framing a picture: the lock and the dark screen end the capture.
+        if (!cast.active || host.locked) return
+        if (!viewfinderHold.putBack(SystemClock.elapsedRealtime(), viewfinderOn)) return
+        Log.i(TAG, "something came over the viewfinder on the rear: the window is raised again")
+        sendViewfinder(on = true)
+        scope.launch { safely("viewfinder raise again") { host.place(light = true) } }
     }
 
     // -- the screen capture the mirror draws -----------------------------------------------------
@@ -325,6 +344,7 @@ class PetService : Service() {
         if (cast.active) return
         runCatching { foreground(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) }
         sendBroadcast(Intent(RearActivity.ACTION_MIRROR_STOPPED).setPackage(packageName))
+        viewfinderHold.dropped()
         viewfinderOn = false
         viewfinderButton.setActive(false)
     }
@@ -383,6 +403,7 @@ class PetService : Service() {
             addAction(NotificationRelay.ACTION_WAKE_REAR)
             addAction(RearActivity.ACTION_MIRROR_BINDER_ASK)
             addAction(RearActivity.ACTION_MIRROR_STATE)
+            addAction(RearActivity.ACTION_MIRROR_COVERED)
             addAction(ACTION_VIEWFINDER_CHANGED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
 
