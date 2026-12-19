@@ -125,9 +125,6 @@ def restaurant_01():
 def classroom_01():
     both("classroom_01", (0, 30), (66, 95), tol=0, R=3, pick=3)
 @reg
-def clinic_01():
-    both("clinic_01", (0, 22), (74, 95), tol=0, R=3, pick=3)
-@reg
 def homeworld_getaways_01():
     both("homeworld_getaways_01", (0, 22), (74, 95), tol=0, R=3, pick=3)
 @reg
