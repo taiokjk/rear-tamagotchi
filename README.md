@@ -169,27 +169,20 @@ an update signed by a different key, and Play Protect's trust in the app builds 
 `./build-release.sh` builds the signed release and fails if it was signed by any key other than the
 one pinned in `release-cert.sha256`.
 
-One-time setup (the keystore and its password never go in the repository):
+The key (`CN=Rear Tamagotchi`, signing every release since v1.0.0) lives outside the repository in
+`~/.reartama-signing/`: `release.jks`, and `env`, which sets `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`,
+`KEY_ALIAS` and `KEY_PASSWORD`. Back both files up somewhere safe, such as a password manager. If
+either is lost, no later version can update installed copies. Never make a new key for this app.
+
+For each release:
 
 ```bash
-mkdir -p ~/keys
-keytool -genkeypair -v -keystore ~/keys/reartama-release.jks -alias reartama \
-  -keyalg RSA -keysize 4096 -validity 10000     # keytool from a JDK, e.g. /opt/homebrew/opt/openjdk@17/bin
-security add-generic-password -s reartama-release -a "$USER" -w   # stores the keystore password
+git tag v1.2.0                 # becomes the version name
+./build-release.sh
 ```
 
-Back up `~/keys/reartama-release.jks` and its password somewhere safe, such as a password manager.
-If either is lost, no later version can update installed copies.
-
-Then, for each release:
-
-```bash
-git tag v0.2.0                 # optional; becomes the version name
-./build-release.sh             # the first run writes release-cert.sha256; commit it
-```
-
-The version code is the commit count, so release from `main`. `KEYSTORE_PATH`, `KEY_ALIAS`,
-`KEYSTORE_PASSWORD`, `KEY_PASSWORD` and `VERSION_CODE` in the environment override the defaults.
+The version code is the commit count, so release from `main`. Variables already in the environment
+override `env`; `VERSION_CODE` and `CI_COMMIT_TAG` override the commit count and the tag.
 
 ## Tested
 

@@ -6,13 +6,23 @@
 # fingerprint, so a build signed by any other key fails here instead of being shared.
 #
 # The keystore and its password stay outside the repository (README, "Release signing"):
-#   KEYSTORE_PATH                     default ~/keys/reartama-release.jks
+#   ~/.reartama-signing/env           read first if present; sets any of the variables below
+#   KEYSTORE_PATH                     default ~/.reartama-signing/release.jks
 #   KEY_ALIAS                         default reartama
 #   KEYSTORE_PASSWORD, KEY_PASSWORD   default the macOS Keychain item "reartama-release"
 set -e
 cd "$(dirname "$0")"
 
-: "${KEYSTORE_PATH:=$HOME/keys/reartama-release.jks}"
+SIGNING_DIR="$HOME/.reartama-signing"
+if [ -f "$SIGNING_DIR/env" ]; then
+  # Values already in the environment win over the file.
+  _path=${KEYSTORE_PATH:-}; _alias=${KEY_ALIAS:-}; _sp=${KEYSTORE_PASSWORD:-}; _kp=${KEY_PASSWORD:-}
+  . "$SIGNING_DIR/env"
+  KEYSTORE_PATH=${_path:-${KEYSTORE_PATH:-}}; KEY_ALIAS=${_alias:-${KEY_ALIAS:-}}
+  KEYSTORE_PASSWORD=${_sp:-${KEYSTORE_PASSWORD:-}}; KEY_PASSWORD=${_kp:-${KEY_PASSWORD:-}}
+  unset _path _alias _sp _kp
+fi
+: "${KEYSTORE_PATH:=$SIGNING_DIR/release.jks}"
 : "${KEY_ALIAS:=reartama}"
 if [ ! -f "$KEYSTORE_PATH" ]; then
   echo "no keystore at $KEYSTORE_PATH; see README, \"Release signing\"" >&2
@@ -80,5 +90,6 @@ else
 fi
 
 echo "signed release: $APK"
-echo "  version code $VERSION_CODE, name ${CI_COMMIT_TAG:-0.1.0-dev}"
+NAME=${CI_COMMIT_TAG:-v0.1.0-dev}
+echo "  version code $VERSION_CODE, name ${NAME#v}"
 echo "  key SHA-256  $FP"
