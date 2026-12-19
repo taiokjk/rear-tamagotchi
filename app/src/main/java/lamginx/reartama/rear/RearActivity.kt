@@ -338,7 +338,8 @@ class RearActivity : Activity() {
             // The relay answers with everything it holds: a push before this page existed is lost.
             sendBroadcast(Intent(ACTION_NOTIFICATIONS_SYNC).setPackage(packageName))
         }
-        if (!running) { view.onPause(); view.pauseTimers() }
+        if (!running) view.onPause()
+        syncTimers(view)
     }
 
     /** The game runs only while the window is started and the rear is lit; otherwise its timers stop. */
@@ -347,7 +348,20 @@ class RearActivity : Activity() {
         if (want == running) return
         running = want
         val v = web ?: return
-        if (want) { v.resumeTimers(); v.onResume() } else { v.onPause(); v.pauseTimers() }
+        if (want) { syncTimers(v); v.onResume() } else { v.onPause(); syncTimers(v) }
+    }
+
+    /**
+     * The timers belong to the process, not to this window: a window stopping after its replacement
+     * has started must not stop the replacement's page, and a new window must start what the last
+     * one stopped.
+     */
+    private fun syncTimers(view: PetWebView, running: Boolean = this.running) {
+        when (TIMERS.set(this, running)) {
+            true -> view.resumeTimers()
+            false -> view.pauseTimers()
+            null -> Unit
+        }
     }
 
     override fun onStart() {
@@ -418,7 +432,7 @@ class RearActivity : Activity() {
         // A window that dies asleep can no longer say it woke: the app would stand down for good.
         if (sleeping) { sleeping = false; sendDozing(false) }
         mirror.destroy()
-        web?.let { root.removeView(it); it.destroy() }
+        web?.let { syncTimers(it, running = false); root.removeView(it); it.destroy() }
         web = null
         super.onDestroy()
     }
@@ -569,6 +583,7 @@ class RearActivity : Activity() {
 
     companion object {
         private const val TAG = "ReartamaRearActivity"
+        private val TIMERS = SharedTimers()
         /** A pause that is only a new intent is over long before this, and so is the stop the camera's own rear viewfinder brings. */
         private const val COVERED_CHECK_MS = 150L
         /** Raised by the app, the window starts within a few hundred milliseconds. */
