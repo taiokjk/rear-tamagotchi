@@ -78,10 +78,6 @@ def beach_01():
     egrow("beach_01", left=[((0, 62), (0, 30), 1), ((63, 95), (0, 30), 3)], right=[((0, 62), (66, 95), 1), ((63, 95), (40, 95), 0)], R=2, pick=6).save(os.path.join(BG, "beach_01.png"))
 
 @reg
-def devil_town_01():
-    egrow("devil_town_01", left=[((0, 95), (0, 40), 6)], right=[((0, 95), (55, 95), 6)], R=3, pick=6).save(os.path.join(BG, "devil_town_01.png"))
-
-@reg
 def devil_town_02():
     egrow("devil_town_02", left=[((0, 95), (0, 40), 8)], right=[((0, 95), (55, 95), 8)], R=3, pick=6, cand="devil_town_01").save(os.path.join(BG, "devil_town_02.png"))
 
