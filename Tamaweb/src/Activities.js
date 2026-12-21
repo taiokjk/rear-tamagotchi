@@ -1510,20 +1510,23 @@ class Activities {
                     await TimelineDirector.wait(1900);
 
                     if(hasWon){
-                        App.displayConfirm(`Do you want to add ${friendSpan} to your friends list?`, [
-                            {
-                                name: 'yes',
-                                onclick: () => {
-                                    App.petDefinition.addFriend(otherPetDef, 1);
-                                    App.displayPopup(`${friendSpan} has been added to the friends list!`, 3000);
+                        // Wait for the answer: leaving for the town closes every display, the question included.
+                        await new Promise(resolve => {
+                            App.displayConfirm(`Do you want to add ${friendSpan} to your friends list?`, [
+                                {
+                                    name: 'yes',
+                                    onclick: () => {
+                                        App.petDefinition.addFriend(otherPetDef, 1);
+                                        App.displayPopup(`${friendSpan} has been added to the friends list!`, 3000, resolve);
+                                    }
+                                },
+                                {
+                                    name: 'no',
+                                    class: 'back-btn',
+                                    onclick: () => { resolve(); }
                                 }
-                            },
-                            {
-                                name: 'no',
-                                class: 'back-btn',
-                                onclick: () => {}
-                            }
-                        ])
+                            ])
+                        });
                     }
 
                     App.fadeScreen({
