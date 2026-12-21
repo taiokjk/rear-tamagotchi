@@ -100,3 +100,36 @@ test('Tamaweb sources use the play area for the audited minigames', () => {
     assert.ok(/const GX = PlayArea\.centreX\(CELL_SIZE \* TILE_SIZE\)/.test(act));
     assert.ok(/me\.x <= PlayArea\.X \|\| me\.x >= PlayArea\.rightEdge\(\)/.test(act));
 });
+
+test('cooking pot: base, soup and rim are drawn at the same x', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const act = fs.readFileSync(path.join(__dirname, '../../Tamaweb/src/Activities.js'), 'utf8');
+    // `parent` does not position a child, so each layer needs the pot's own x.
+    for (const layer of ['p01', 'p02', 'p03']) {
+        const m = act.match(new RegExp(`cooking_pot_${layer}\\.png',\\s*z: [\\d.]+, x: ([^,]+),`));
+        assert.ok(m, 'layer ' + layer + ' not found');
+        assert.strictEqual(m[1], 'potX', 'layer ' + layer);
+    }
+});
+
+test('spinCoverSize: a square of that side, centred in the play area, covers the canvas at any angle', () => {
+    const side = P.spinCoverSize();
+    const cx = P.resolveX('50%'), cy = P.HEIGHT / 2;
+    // While it spins, only the square's inscribed circle is always covered.
+    for (const [x, y] of [[0, 0], [P.ART, 0], [0, P.HEIGHT], [P.ART, P.HEIGHT]]) {
+        assert.ok(Math.hypot(x - cx, y - cy) <= side / 2, 'corner ' + x + ',' + y);
+    }
+    assert.strictEqual(side % 2, 0);
+    assert.ok(side < 240);
+});
+
+test('cooking fills the screen: backdrop, foam and result rays', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const act = fs.readFileSync(path.join(__dirname, '../../Tamaweb/src/Activities.js'), 'utf8');
+    const game = act.slice(act.indexOf('static async cookingGame('), act.indexOf('static async getDressed('));
+    assert.ok(/solidColor: [^\n]+\n\s*x: 0, y: 0, width: PlayArea\.ART, height: PlayArea\.HEIGHT,/.test(game), 'backdrop');
+    assert.ok(/\{ fullWidth: true \}/.test(game), 'foam');
+    assert.ok(/light_rays_01\.png',\s*width: PlayArea\.spinCoverSize\(\), height: PlayArea\.spinCoverSize\(\),\s*x: '50%', y: '50%'/.test(game), 'rays');
+});

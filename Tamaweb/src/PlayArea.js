@@ -41,6 +41,13 @@
     function rightEdge() {
         return X + WIDTH;
     }
+    // Side of a square that, centred in the play area, still covers the whole canvas while it spins
+    // (only its inscribed circle is covered at every angle). Even, so it centres on whole pixels.
+    function spinCoverSize() {
+        const cx = X + WIDTH / 2;
+        const reach = Math.hypot(Math.max(cx, ART - cx), HEIGHT / 2);
+        return Math.ceil(reach) * 2;
+    }
 
     // Walk-ins/outs that used to start or end off-screen left ('-30%') would now be
     // visible in the lens strip (x < X); send them via the right edge instead.
@@ -56,5 +63,5 @@
         return v;
     }
 
-    return { offLeft, shift96, rightEdge, X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, overlayX, isFixedBackground };
+    return { offLeft, shift96, rightEdge, spinCoverSize, X, WIDTH, ART, HEIGHT, OLD_X, OLD, resolveX, clampX, centreX, bgPlacement, overlayX, isFixedBackground };
 });

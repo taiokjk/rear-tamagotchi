@@ -4375,24 +4375,31 @@ class Activities {
         App.pet.stats.current_expression += 1.5;
         // App.setScene(App.scene.kitchen);
 
+        // the 96 px pot is centred in the play area, on a backdrop of its own colour across the screen
+        const potX = Math.round(PlayArea.centreX(PlayArea.OLD));
         const potObject = new Object2d({
             img: 'resources/img/misc/cooking_pot_p01.png',
-            z: 30, x: PlayArea.OLD_X, y: 0,
+            z: 30, x: potX, y: 0,
+        });
+        new Object2d({
+            solidColor: { r: 255, g: 222, b: 173 },
+            x: 0, y: 0, width: PlayArea.ART, height: PlayArea.HEIGHT,
+            z: 29.9, parent: potObject,
         });
         const potInsideObject = new Object2d({
             img: 'resources/img/misc/cooking_pot_p02.png',
-            z: 30.1, x: 0, y: 0, clipCircle: true, parent: potObject,
+            z: 30.1, x: potX, y: 0, clipCircle: true, parent: potObject,
             onDraw: (me) => {
                 Object2d.animations.rotateAround(me, stirringSpeed * 50);
             }
         });
         const potTopObject = new Object2d({
             img: 'resources/img/misc/cooking_pot_p03.png',
-            z: 31, x: 0, y: 0, parent: potObject,
+            z: 31, x: potX, y: 0, parent: potObject,
         });
 
         const starLogicHandler = (me) => {
-            if(!me._originX) me._originX = PlayArea.shift96((50 - 11) / 100 * PlayArea.OLD);
+            if(!me._originX) me._originX = potX + (50 - 11) / 100 * PlayArea.OLD;
             if(!me._originY) me._originY = me.config.drawer.getRelativePositionY(50 - 11);
             if(me._current === undefined || me._current == Math.PI) me._current = 0;
 
@@ -4452,7 +4459,7 @@ class Activities {
                             potObject.removeObject();
                             backgroundObject = new Object2d({
                                 img: 'resources/img/misc/light_rays_01.png',
-                                width: 144, height: 144,
+                                width: PlayArea.spinCoverSize(), height: PlayArea.spinCoverSize(),
                                 x: '50%', y: '50%', z: 30,
                                 onDraw: (me) => {
                                     Object2d.animations.rotateAround(me);
@@ -4512,7 +4519,8 @@ class Activities {
                                     });
                                 }
                             }, 2000);
-                        }
+                        },
+                        { fullWidth: true }
                     );
                 }
             }
@@ -8465,12 +8473,22 @@ class Activities {
 
 
     // utils
-    static task_foam(middleFn, endFn){
+    static task_foam(middleFn, endFn, { fullWidth } = {}){
         let foam = new Object2d({
             img: 'resources/img/misc/foam_01.png',
-            x: PlayArea.OLD_X, y: 0, z: 1001,
+            x: fullWidth ? 0 : PlayArea.OLD_X, y: 0, z: 1001,
             onDraw: (me) => {
                 Object2d.animations.flip(me, 400)
+            }
+        });
+        // fullWidth: a second sheet right of the first, always its mirror image, so the two meet
+        // without a seam and together span the canvas. Drawn just after the first to see its flip.
+        if(fullWidth) new Object2d({
+            img: 'resources/img/misc/foam_01.png',
+            x: PlayArea.OLD, y: 0, z: 1001.01, parent: foam,
+            onDraw: (me) => {
+                if(me.image !== foam.image) me.image = foam.image;
+                me.inverted = !foam.inverted;
             }
         });
 
