@@ -40,6 +40,7 @@
 
 ## Frame rate
 - `App.targetFps` is 30 (upstream 60). `App.onFrameUpdate` asks `App.frameInterval()` for the gap between frames; `idle-fps.js` sets it to 30 fps while a pointer is down and for 5 s after the last input, 12 fps otherwise (12, not 10, so a frame's deltaTime stays under the game's 100 ms clamp).
+- Mini games are exempt: `idle-fps.js` wraps every `Activities` method named `*Game` (`*GameX`, `*GameX2`) plus `goFishing`, and holds 30 fps from that call until the controls are handed back (`App.toggleGameplayControls(true)`) or the place browser opens (`Activities.goToActivities`, where fishing ends). A game nobody touches for 2 min drops to 12 fps until the next touch, so one left open does not keep the phone warm. A new upstream mini game with another name needs adding to `isGameEntry`.
 - `App.onFrameUpdate` no longer requests an animation frame on every vsync: it sleeps on a timer until the next frame is due, then requests one. In the WebView every request ran the frame pipeline in the page and the app, 120 times a second.
 - `AudioChannel` (`Main.js`) suspends its `AudioContext` 2 s after the last sound ends and resumes it in `play()`; a running context cost about 10% of a core even with sound off.
 - The `gamepadconnected` listener is not registered when `window.AndroidPhone` exists (it started a polling thread).
