@@ -7929,12 +7929,13 @@ class Activities {
                 <div id="yellow" class="simon-says-button"></div>
                 <div id="blue" class="simon-says-button"></div>
                 <div class="simon-says-indicator"></div>
+                <div class="simon-says-counter"></div>
             </div>
         </div>
         `;
 
         let playerInputBuffer = [];
-        let round = 0, wonRounds = 0;
+        let round = 0, wonRounds = 0, sequenceLength = 3;
 
         const container = screen.querySelector('.simon-says');
         const buttons = screen.querySelectorAll('#green, #red, #yellow, #blue');
@@ -7944,12 +7945,14 @@ class Activities {
             button.onclick = () => {
                 setTimeout(() => button.playSound());
                 playerInputBuffer.push(button);
+                updateUI();
             }
         })
 
         const updateUI = () => {
             screen.querySelector('#round').textContent = `(${Math.max(round, 1)}/${maxRounds})`;
             screen.querySelector('#score').textContent = wonRounds;
+            screen.querySelector('.simon-says-counter').textContent = `${playerInputBuffer.length}/${sequenceLength}`;
         }
         updateUI();
 
@@ -7967,10 +7970,11 @@ class Activities {
 
         const initSequence = async (turns = 3) => {
             round++;
+            sequenceLength = turns;
+            playerInputBuffer = [];
             updateUI();
             container.classList.add('pointer-events-none');
             const sequence = new Array(turns).fill(null).map(() => randomFromArray([...buttons]));
-            playerInputBuffer = [];
 
             for(let button of sequence){
                 button.classList.add('active');

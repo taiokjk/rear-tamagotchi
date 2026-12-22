@@ -814,6 +814,34 @@ c-sprite.ui-food {
     font-size: 20px;
 }
 
+/* Tune Practice (school): the four blocks at 1.5x Tamaweb's 150x100. */
+.screen-wrapper .simon-says {
+    width: 225px;
+    height: 150px;
+}
+/* Presses registered this round, left of the blocks. */
+.screen-wrapper .simon-says-counter {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 14px);
+    transform: translateY(-50%);
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: #000063;
+    color: white;
+    font-size: 26px;
+    line-height: 1;
+    white-space: nowrap;
+    pointer-events: none;
+}
+/* Its round and star (rounds won) bar: inside the rounded corner, with larger icons. */
+.screen-wrapper .mini-game-ui:has(+ .simon-says) {
+    padding: var(--rear-safe-top) max(0px, calc(var(--rear-safe-right) - var(--play-right-gap))) 0 8px;
+}
+.screen-wrapper .mini-game-ui:has(+ .simon-says) .icon {
+    font-size: 28px;
+}
+
 /* Flip Cards (school): Tamaweb's cards are a fixed 35x52 for its 192 px screen and are laid out from their own
    rendered size (left = 8 + col * (w + 10), top = 6 + row * (h + 10), 4 columns, up to 3 rows). Size them from
    the game panel instead, so three rows fill its height, and centre the 4-column grid. */
