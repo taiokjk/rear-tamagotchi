@@ -107,8 +107,13 @@ What an ordinary app cannot do, and what happens instead:
 
 - **While the phone is locked** HyperOS refuses a new window on the rear. A pet already there
   stays through a lock; one lost while locked (or after a reboot) comes back at the next unlock.
-- **The rear's timeout** is HyperOS's own (ten seconds). The pet holds it off for five minutes
-  after the last touch, then lets the rear dim and sleep.
+- **The rear's timeout** has two stages: bright for 10 seconds after the last touch, dimmed for
+  8 more, then off (by HyperOS's own rear timeout, which the pet holds off until then). A
+  notification does not start that again: it keeps the rear bright for the envelope's 8 seconds
+  and the rear goes off at whichever is later, the idle time's end or the envelope's. One that
+  wakes a sleeping rear lights it for those 8 seconds. Where the envelope's time ends past the
+  idle time HyperOS takes up to two seconds more to turn the display off, and the pet's window
+  is black for them.
 - **While the rear sleeps** it shows HyperOS's own rear screen (its always-on display, if that is
   on). The pet comes back when the rear wakes, locked or not.
 - **Rear brightness** is the pet window's own brightness, not HyperOS's rear setting.

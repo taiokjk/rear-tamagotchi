@@ -46,6 +46,7 @@ class RearActivity : Activity() {
     /** Put to sleep from the Settings menu: dimmed, deaf to taps until a double tap. Main thread only. */
     private var sleeping = false
     private var veil: View? = null
+    private var idleVeil: View? = null
     /** The rest of the double tap that ended the sleep is not the game's either. */
     private var swallowGesture = false
     private var strandedSinceMs = -1L
@@ -92,7 +93,11 @@ class RearActivity : Activity() {
                     phoneState.setWeather(latestWeatherJson, intent.getStringExtra(EXTRA_UNIT))
                 }
                 // The relay's JSON is an object or array literal, so it is a valid JS expression as it is.
-                ACTION_NOTIFICATION -> intent.getStringExtra(EXTRA_JSON)?.let { web?.push("onNotice($it)") }
+                ACTION_NOTIFICATION -> intent.getStringExtra(EXTRA_JSON)?.let {
+                    awake?.notice()
+                    web?.push("onNotice($it)")
+                }
+                ACTION_QUIET_WAKE -> awake?.quiet()
                 ACTION_NOTIFICATIONS_ACTIVE -> intent.getStringExtra(EXTRA_JSON)?.let { web?.push("onNoticesActive($it)") }
                 ACTION_NOTIFICATION_REMOVED -> intent.getStringExtra(EXTRA_NOTIFICATION_KEY)?.let {
                     web?.push("onNoticeRemoved(${JsonPrimitive(it)})")
@@ -196,7 +201,7 @@ class RearActivity : Activity() {
             if (!lit) mirror.hide()
             // Lit again after going dark asleep: whatever woke it (a tap, a notification), the sleep is over.
             if (lit && sleeping) endSleep()
-            if (lit) awake?.activity()
+            if (lit) awake?.shown()
             syncRunning()
         }
     }
@@ -212,7 +217,8 @@ class RearActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        awake?.activity()
+        // A touch on a window veiled dark only lights it: it looked off, so it is not the game's.
+        if (awake?.activity() == true) swallowGesture = true
         if (swallowGesture) {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowGesture = false
             return true
@@ -237,6 +243,7 @@ class RearActivity : Activity() {
         v.animate().cancel()
         v.animate().alpha(VEIL_ALPHA).setDuration(VEIL_IN_MS).start()
         sendDozing(true)
+        awake?.refresh()
         Log.i(TAG, "sleep: dimmed, taps off until a double tap")
     }
 
@@ -249,7 +256,31 @@ class RearActivity : Activity() {
                 .withEndAction { if (!sleeping) (v.parent as? ViewGroup)?.removeView(v) }.start()
         }
         sendDozing(false)
+        // Kept lit again from here: without this nothing counts until the rear next lights up.
+        awake?.refresh()
         Log.i(TAG, "sleep: over")
+    }
+
+    /**
+     * The idle time's second stage and its end, as [RearAwake] asks: dimmed (HyperOS does not
+     * dim the rear itself), then black until HyperOS turns the display off. A mirror is never veiled.
+     */
+    private fun showIdleVeil(level: LitClock.Veil) {
+        val alpha = when (if (mirror.mode == MirrorMode.OFF) level else LitClock.Veil.NONE) {
+            LitClock.Veil.NONE -> 0f
+            LitClock.Veil.DIM -> IDLE_DIM_ALPHA
+            LitClock.Veil.DARK -> 1f
+        }
+        val v = idleVeil ?: View(this).apply { setBackgroundColor(Color.BLACK); this.alpha = 0f }.also { idleVeil = it }
+        v.animate().cancel()
+        if (alpha == 0f) {
+            // Gone at once: it must not be there when the rear next lights up.
+            v.alpha = 0f
+            (v.parent as? ViewGroup)?.removeView(v)
+            return
+        }
+        if (v.parent == null) root.addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        v.animate().alpha(alpha).setDuration(IDLE_VEIL_MS).start()
     }
 
     private fun sendDozing(dozing: Boolean) {
@@ -260,8 +291,9 @@ class RearActivity : Activity() {
         super.onCreate(savedInstanceState)
         overridePendingTransition(0, 0)
         // NO keep-screen-on: HyperOS does not honour it on the rear. The rear follows HyperOS's
-        // own rear timeout (ten seconds stock), which RearAwake holds off for the pet's five
-        // minutes after the last touch; then it dims and goes off, as it does stock.
+        // own rear timeout (ten seconds stock), which RearAwake holds off for the pet's two
+        // stages after the last touch (ten seconds bright, eight dimmed), for a notice's
+        // eight seconds and for a mirror; then it goes off.
         //
         // NO turn-screen-on: a recovery must leave a dark rear dark. Somebody asking for the
         // window lights the rear explicitly instead (RearHost.wake), and only the rear.
@@ -287,14 +319,25 @@ class RearActivity : Activity() {
         mirror = RearMirror(
             this, root, geometry,
             askBinder = { sendBroadcast(Intent(ACTION_MIRROR_BINDER_ASK).setPackage(packageName)) },
-            onMode = { sendBroadcast(Intent(ACTION_MIRROR_STATE).setPackage(packageName).putExtra(EXTRA_MIRROR_MODE, it.name)) },
+            onMode = {
+                sendBroadcast(Intent(ACTION_MIRROR_STATE).setPackage(packageName).putExtra(EXTRA_MIRROR_MODE, it.name))
+                // A mirror is lit for as long as it shows; without one the rear is HyperOS's to sleep.
+                awake?.refresh()
+            },
             keepAwake = { on ->
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             },
         )
         applyBrightness()
-        display?.let { d -> awake = RearAwake(this, d, wanted = { started && rearLit && !sleeping }) }
+        display?.let { d ->
+            awake = RearAwake(
+                this, d,
+                wanted = { started && rearLit && !sleeping },
+                held = { mirror.mode != MirrorMode.OFF },
+                onVeil = ::showIdleVeil,
+            )
+        }
         // Not exported: only the app (and this process) may take the window down (RearHost.hide).
         registerReceiver(
             receiver,
@@ -302,6 +345,7 @@ class RearActivity : Activity() {
                 addAction(ACTION_FINISH); addAction(ACTION_WEATHER); addAction(ACTION_UI_SCALE)
                 addAction(ACTION_PING); addAction(ACTION_BRIGHTNESS)
                 addAction(ACTION_NOTIFICATION); addAction(ACTION_NOTIFICATION_REMOVED); addAction(ACTION_NOTIFICATIONS_ACTIVE)
+                addAction(ACTION_QUIET_WAKE)
                 addAction(ACTION_TEXT_RESULT)
                 addAction(ACTION_MIRROR_VIEWFINDER); addAction(ACTION_MIRROR_BINDER); addAction(ACTION_MIRROR_STOPPED)
             },
@@ -375,7 +419,7 @@ class RearActivity : Activity() {
         if (sleeping) endSleep()
         phoneState.start()
         syncRunning()
-        awake?.activity()
+        awake?.shown()
         awake?.start()
     }
 
@@ -605,6 +649,8 @@ class RearActivity : Activity() {
         private const val VEIL_ALPHA = 0.6f
         private const val VEIL_IN_MS = 900L
         private const val VEIL_OUT_MS = 250L
+        private const val IDLE_DIM_ALPHA = 0.6f
+        private const val IDLE_VEIL_MS = 300L
 
         /** App to window: finish. Sent by the app's process, package-scoped. */
         const val ACTION_FINISH = "lamginx.reartama.FINISH"
@@ -657,6 +703,13 @@ class RearActivity : Activity() {
 
         /** Relay to window: a notice (extra [EXTRA_JSON], one notice object). Package-scoped. */
         const val ACTION_NOTIFICATION = "lamginx.reartama.NOTIFICATION"
+
+        /**
+         * App to window: the app is about to wake the rear by itself (a notification, the relight
+         * after a lock), so the rear lighting up is not the user's and does not start the idle
+         * time again ([LitClock]). Package-scoped.
+         */
+        const val ACTION_QUIET_WAKE = "lamginx.reartama.QUIET_WAKE"
 
         /** Relay to window: a notice left the front (extra [EXTRA_NOTIFICATION_KEY]). */
         const val ACTION_NOTIFICATION_REMOVED = "lamginx.reartama.NOTIFICATION_REMOVED"

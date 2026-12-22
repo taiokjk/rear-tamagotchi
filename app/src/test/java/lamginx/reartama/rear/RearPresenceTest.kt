@@ -42,11 +42,4 @@ class RearPresenceTest {
         assertNull(RearActivity.Report.parse("1,1"))
         assertNull(RearActivity.Report.parse("x,1,0"))
     }
-
-    @Test fun `the rear is kept lit only while wanted and recently used`() {
-        assertTrue(RearAwake.keepLit(wanted = true, idleMs = 0))
-        assertTrue(RearAwake.keepLit(wanted = true, idleMs = RearAwake.IDLE_MS - 1))
-        assertFalse(RearAwake.keepLit(wanted = true, idleMs = RearAwake.IDLE_MS))
-        assertFalse(RearAwake.keepLit(wanted = false, idleMs = 0))
-    }
 }

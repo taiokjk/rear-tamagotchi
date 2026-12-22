@@ -133,7 +133,7 @@ class PetService : Service() {
                 }
                 RearActivity.ACTION_WEATHER_REQUEST, ACTION_UNIT_CHANGED -> sendLatestWeather()
                 NotificationRelay.ACTION_WAKE_REAR -> {
-                    scope.launch { safely("notification wake") { host.wake() } }
+                    scope.launch { safely("notification wake") { quietWake() } }
                 }
                 RearActivity.ACTION_DOZING -> {
                     dozing = intent.getBooleanExtra(RearActivity.EXTRA_DOZING, false)
@@ -476,9 +476,20 @@ class PetService : Service() {
             val together = kotlin.math.abs(rearWentOffAt - lockedAt) <= WENT_DARK_TOGETHER_MS
             if (LockRelight.relight(together, dozingAtLock)) {
                 Log.i(TAG, "front locked and took the rear with it, lighting it again")
-                safely("relight") { host.wake() }
+                safely("relight") { quietWake() }
             }
         }
+    }
+
+    /**
+     * Lights the rear for something that is not the user's doing, and says so to the window
+     * first, so it does not take the wake for the user's ([lamginx.reartama.rear.LitClock]).
+     * A rear already awake is left alone: a wake there would only start HyperOS's timeout again.
+     */
+    private fun quietWake() {
+        if (host.rearAwake()) return
+        sendBroadcast(Intent(RearActivity.ACTION_QUIET_WAKE).setPackage(packageName))
+        host.wake()
     }
 
     private fun sendWeather(reading: WeatherReading) {
